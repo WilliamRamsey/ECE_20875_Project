@@ -20,24 +20,69 @@ labels = digits.target
 X_train, X_test, y_train, y_test = train_test_split(images, labels, test_size=0.6, shuffle=False)
 
 
+# investigating training data
+def investigate_data():
+  print(y_train)
+  
+  print(X_train[0, :,:])
+  plt.imshow(X_train[0, :,:])
+  print(np.max(X_train))
+  plt.show()
+
+"""
+X_train: [n_imgs, 8, 8], ints 0 to 16
+X_test: [n_imgs, 8, 8], ints 0 to 16
+y_train: [n_imgs], ints representing classes 0 to 9
+"""
 
 
-def dataset_searcher(number_list,images,labels):
+def dataset_searcher(number_list, images, labels):
   #insert code that when given a list of integers, will find the labels and images
-  #and put them all in numpy arrary (at the same time, as training and testing data)
-  pass
-  #return images_nparray, labels_nparray
+  # nand put them all in numpy arrary (at the same time, as training and testing data)
+  mask = np.isin(labels, number_list)
+  return images[mask], labels[mask]
 
-def print_numbers(images,labels):
+
+def print_numbers(images, labels):
+  
   #insert code that when given images and labels (of numpy arrays)
-  #the code will plot the images and their labels in the title. 
+  #the code will plot the images and their labels in the title.
+
+  # I am going to do the first 50
+  # 16:10 => 26
+  images = np.asarray(images)
+  labels = np.asarray(labels)
+  num_show = 36
+  images = images[:num_show, :, :]
+  labels = labels[:num_show]
+
+  n_cols = int(np.ceil(np.sqrt(num_show)))
+  n_rows = n_cols
+  print(n_cols)
+  fig, axs = plt.subplots(n_cols, n_cols, layout="constrained")
+
+
+  for i in range(len(labels)):
+    row = int(np.floor(i / n_cols))
+    col = i % n_rows
+    print(row, col)
+    axs[row, col].imshow(images[i, :, :])
+    axs[row, col].set_title(labels[i])
+    axs[row, col].axis()
+
+
+  # plt.tight_layout()
+  plt.show()
+
+
+
   pass
 
 class_numbers = [2,0,8,7,5]
 #Part 1
-class_number_images , class_number_labels = dataset_searcher(class_numbers)
+class_number_images , class_number_labels = dataset_searcher(class_numbers, images, labels)
 #Part 2
-print_numbers(class_number_images , class_number_labels )
+print_numbers(class_number_images , class_number_labels)
 
 
 model_1 = GaussianNB()
@@ -55,8 +100,8 @@ model1_results = model_1.predict('''What should go in here? Hint, look at docume
 
 def OverallAccuracy(results, actual_values):
   #Calculate the overall accuracy of the model (out of the predicted labels, how many were correct?)
-  
-  return Accuracy
+  pass
+  # return Accuracy
 
 
 # Part 4
@@ -97,7 +142,7 @@ X_train_poison = X_train + poison
 #When fitting the KernelPCA method, the input image of size 8x8 should be reshaped into 1 dimension
 #So instead of using the X_train_poison data of shape 718 (718 images) by 8 by 8, the new shape would be 718 by 64
 
-X_train_denoised = # fill in the code here
+# X_train_denoised = # fill in the code here
 
 
 #Part 14-15
