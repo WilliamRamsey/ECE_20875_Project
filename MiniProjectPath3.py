@@ -25,9 +25,12 @@ def investigate_data():
   print(y_train)
   
   print(X_train[0, :,:])
+  print(X_train.shape)
   plt.imshow(X_train[0, :,:])
   print(np.max(X_train))
   plt.show()
+
+
 
 """
 X_train: [n_imgs, 8, 8], ints 0 to 16
@@ -36,14 +39,40 @@ y_train: [n_imgs], ints representing classes 0 to 9
 """
 
 
+# My assumption: one image per passed class
+# in [2, 0, 8, 7, 5]
+# returns
+# labels: [2, 0, 8, 7, 5] with coorisponding images in the same order
+# in [2, 2, 2, 2]
+# returns the first 4 occurences of 2
 def dataset_searcher(number_list, images, labels):
   #insert code that when given a list of integers, will find the labels and images
   # nand put them all in numpy arrary (at the same time, as training and testing data)
-  mask = np.isin(labels, number_list)
-  return images[mask], labels[mask]
+  
+  # mask = np.isin(labels, number_list)
+  # return images[mask], labels[mask]
+
+  out_images = np.zeros((len(number_list), 8, 8))
+  out_labels = np.full(len(number_list), -1)
+
+  seen = [] # list of used indexes
+
+  for j in range(len(number_list)):
+    # find first occurance of number in labels
+    for i in range(len(labels)):
+      if labels[i] == number_list[j] and i not in seen:
+        seen.append(i)
+        out_images[j, :, :] = images[i, :, :]
+        out_labels[j] = labels[i]
+        break
+
+  # returns -1 and zeros otherwise
+
+  return out_images, out_labels
 
 
-def print_numbers(images, labels):
+# displays images in rows of 6 centered.
+def print_numbers(images, labels, max_images = 36, num_cols = 5):
   
   #insert code that when given images and labels (of numpy arrays)
   #the code will plot the images and their labels in the title.
@@ -52,36 +81,47 @@ def print_numbers(images, labels):
   # 16:10 => 26
   images = np.asarray(images)
   labels = np.asarray(labels)
-  num_show = 36
-  images = images[:num_show, :, :]
-  labels = labels[:num_show]
 
-  n_cols = int(np.ceil(np.sqrt(num_show)))
-  n_rows = n_cols
-  print(n_cols)
-  fig, axs = plt.subplots(n_cols, n_cols, layout="constrained")
+  # show up to 36 images or the number of images passed
+  max_show = min((max_images, len(labels)))
 
+  images = images[:max_show, :, :]
+  labels = labels[:max_show]
+
+  n_cols = num_cols
+  n_rows = int(np.ceil(max_show / n_cols)) # divides down to 1
+  print(n_rows, n_cols)
+
+  fig, axs = plt.subplots(n_rows, n_cols, layout="constrained", squeeze=False)
+  print(axs.shape)
 
   for i in range(len(labels)):
-    row = int(np.floor(i / n_cols))
-    col = i % n_rows
+    
+    row = int(np.floor(i / n_cols)) # zero indexed
+    col = i % n_cols
+    
     print(row, col)
     axs[row, col].imshow(images[i, :, :])
-    axs[row, col].set_title(labels[i])
-    axs[row, col].axis()
+    axs[row, col].set_title(labels[i], fontsize=14)
+    axs[row, col].axis("off")
 
 
   # plt.tight_layout()
   plt.show()
 
 
-
+def get_confusion_matrix(predicted, true, n_classes = 10):
+  conf = np.zeros((n_classes, n_classes))
+  # rows are predictions, cols are true
+  # for i in range(len()):
   pass
 
+
+#Part 1 -- 
 class_numbers = [2,0,8,7,5]
-#Part 1
 class_number_images , class_number_labels = dataset_searcher(class_numbers, images, labels)
-#Part 2
+
+#Part 2 -- 
 print_numbers(class_number_images , class_number_labels)
 
 
@@ -91,17 +131,21 @@ model_1 = GaussianNB()
 # so instead of having the Xtrain data beign of shape 718 (718 images) by 8 by 8
 # the new shape would be 718 by 64
 X_train_reshaped = X_train.reshape(X_train.shape[0], -1)
+X_test_reshaped = X_test.reshape(X_test.shape[0], -1) # flatten
 
 #Now we can fit the model
 model_1.fit(X_train_reshaped, y_train)
-#Part 3 Calculate model1_results using model_1.predict()
-model1_results = model_1.predict('''What should go in here? Hint, look at documentation and some reshaping may need to be done''')
 
+
+#Part 3 Calculate model1_results using model_1.predict() -- 
+model1_results = model_1.predict(X_test_reshaped)
+print(model1_results[:10])
+print(y_test[:10])
 
 def OverallAccuracy(results, actual_values):
   #Calculate the overall accuracy of the model (out of the predicted labels, how many were correct?)
-  pass
-  # return Accuracy
+  # print(actual_values == results)
+  return np.mean(actual_values == results)
 
 
 # Part 4
@@ -110,8 +154,18 @@ print("The overall results of the Gaussian model is " + str(Model1_Overall_Accur
 
 
 #Part 5
-allnumbers = [0,1,2,3,4,5,6,7,8,9]
-allnumbers_images, allnumbers_labels = dataset_searcher(allnumbers)
+
+# I read this part of the readme as wanting to verify one of each of the test items
+# these same sample images are used across all 3 models as the sample classifiers
+all_num = [0,1,2,3,4,5,6,7,8,9]
+samp_images, samp_numbers_labels = dataset_searcher(all_num, X_test, y_test)
+samp_images_flat = samp_images.reshape(samp_images.shape[0], -1)
+
+samp_gauss_pred = model_1.predict(samp_images_flat)
+print(samp_gauss_pred)
+print(samp_images.shape)
+print_numbers(samp_images, samp_gauss_pred)
+# **also do a confusion matrix to evaluate accuracy more rigourously in report**
 
 
 #Part 6
