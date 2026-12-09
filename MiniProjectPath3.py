@@ -9,12 +9,14 @@ from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 import matplotlib.pyplot as plt
-
+# denoiser
+from sklearn.decomposition import KernelPCA
 
 rng = np.random.RandomState(1)
 digits = datasets.load_digits()
 images = digits.images
 labels = digits.target
+print(images.shape)
 
 #Get our training data
 X_train, X_test, y_train, y_test = train_test_split(images, labels, test_size=0.6, shuffle=False)
@@ -90,17 +92,13 @@ def print_numbers(images, labels, max_images = 36, num_cols = 5):
 
   n_cols = num_cols
   n_rows = int(np.ceil(max_show / n_cols)) # divides down to 1
-  print(n_rows, n_cols)
 
   fig, axs = plt.subplots(n_rows, n_cols, layout="constrained", squeeze=False)
-  print(axs.shape)
 
   for i in range(len(labels)):
     
     row = int(np.floor(i / n_cols)) # zero indexed
     col = i % n_cols
-    
-    print(row, col)
     axs[row, col].imshow(images[i, :, :])
     axs[row, col].set_title(labels[i], fontsize=14)
     axs[row, col].axis("off")
@@ -115,6 +113,32 @@ def get_confusion_matrix(predicted, true, n_classes = 10):
   # rows are predictions, cols are true
   # for i in range(len()):
   pass
+
+
+def OverallAccuracy(results, actual_values):
+  #Calculate the overall accuracy of the model (out of the predicted labels, how many were correct?)
+  # print(actual_values == results)
+  return np.mean(actual_values == results)
+
+
+def train_and_eval(model, X_train, y_train, X_test, y_test, name):
+  # flatten
+  train_features_reshaped = X_train.reshape(X_train.shape[0], -1)
+  test_features_reshaped = X_test.reshape(X_test.shape[0], -1)
+
+  model.fit(train_features_reshaped, y_train)
+  model_results = model.predict(test_features_reshaped)
+
+  Model_Overall_Accuracy = OverallAccuracy(model_results, y_test)
+  print(f"The overall results of the {name} model is " + str(Model_Overall_Accuracy))
+
+  all_num = [0,1,2,3,4,5,6,7,8,9]
+  samp_images, samp_numbers_labels = dataset_searcher(all_num, X_test, y_test)
+  samp_images_flat = samp_images.reshape(samp_images.shape[0], -1)
+
+  samp_pred = model.predict(samp_images_flat)
+  print_numbers(samp_images, samp_pred)
+
 
 
 #Part 1 -- 
@@ -139,22 +163,13 @@ model_1.fit(X_train_reshaped, y_train)
 
 #Part 3 Calculate model1_results using model_1.predict() -- 
 model1_results = model_1.predict(X_test_reshaped)
-print(model1_results[:10])
-print(y_test[:10])
 
-def OverallAccuracy(results, actual_values):
-  #Calculate the overall accuracy of the model (out of the predicted labels, how many were correct?)
-  # print(actual_values == results)
-  return np.mean(actual_values == results)
-
-
-# Part 4
+# Part 4 --
 Model1_Overall_Accuracy = OverallAccuracy(model1_results, y_test)
 print("The overall results of the Gaussian model is " + str(Model1_Overall_Accuracy))
 
 
-#Part 5
-
+#Part 5 --
 # I read this part of the readme as wanting to verify one of each of the test items
 # these same sample images are used across all 3 models as the sample classifiers
 all_num = [0,1,2,3,4,5,6,7,8,9]
@@ -162,33 +177,71 @@ samp_images, samp_numbers_labels = dataset_searcher(all_num, X_test, y_test)
 samp_images_flat = samp_images.reshape(samp_images.shape[0], -1)
 
 samp_gauss_pred = model_1.predict(samp_images_flat)
-print(samp_gauss_pred)
-print(samp_images.shape)
 print_numbers(samp_images, samp_gauss_pred)
-# **also do a confusion matrix to evaluate accuracy more rigourously in report**
 
 
-#Part 6
+#Part 6 --
 #Repeat for K Nearest Neighbors
 model_2 = KNeighborsClassifier(n_neighbors=10)
+# train
+model_2.fit(X_train_reshaped, y_train)
+# predict all test
+model2_results = model_2.predict(X_test_reshaped)
+
+# total accuracy
+# **also do a confusion matrix to evaluate accuracy more rigourously in report**
+Model2_Overall_Accuracy = OverallAccuracy(model2_results, y_test)
+print("The overall results of the KNN model is " + str(Model2_Overall_Accuracy))
+
+# small sample
+samp_knn_pred = model_2.predict(samp_images_flat)
+print_numbers(samp_images, samp_knn_pred)
+
+
 
 
 #Repeat for the MLP Classifier
+# fitting
 model_3 = MLPClassifier(random_state=0)
+model_3.fit(X_train_reshaped, y_train)
+# predict
+model3_results = model_3.predict(X_test_reshaped)
+
+# total accuracy
+# **also do a confusion matrix to evaluate accuracy more rigourously in report**
+Model3_Overall_Accuracy = OverallAccuracy(model3_results, y_test)
+print("The overall results of the MLP model is " + str(Model3_Overall_Accuracy))
+
+# small test example
+samp_mlp_pred = model_3.predict(samp_images_flat)
+print_numbers(samp_images, samp_mlp_pred)
 
 
-#Part 8
+#Part 8 --
 #Poisoning
 # Code for generating poison data. There is nothing to change here.
-noise_scale = 10.0
-poison = rng.normal(scale=noise_scale, size=X_train.shape)
+noise_scale = 20
 
+poison = rng.normal(scale=noise_scale, size=X_train.shape)
 X_train_poison = X_train + poison
 
+# ** SHOW NOISE VISUALLY **
 
 #Part 9-11
 #Determine the performance of the 3 models but with the poisoned training data X_train_poison and y_train instead of X_train and y_train
+# weird that we don't test on poision
+"""
+X_train_poison_reshaped = X_train.reshape(X_train.shape[0], -1)
+X_test_poison_reshaped = X_test.reshape(X_test.shape[0], -1) # flatten
+model_1.fit(X_train_poison_reshaped, y_train)
+model_2.fit(X_train_poison_reshaped, y_train)
+model_3.fit(X_train_poison_reshaped, y_train)
+"""
 
+print("Noise:")
+train_and_eval(model_1, X_train_poison, y_train, X_test, y_test, "Gaussian")
+train_and_eval(model_2, X_train_poison, y_train, X_test, y_test, "KNN")
+train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP")
 
 #Part 12-13
 #Denoise the poisoned training data, X_train_poison. 
@@ -196,13 +249,32 @@ X_train_poison = X_train + poison
 #When fitting the KernelPCA method, the input image of size 8x8 should be reshaped into 1 dimension
 #So instead of using the X_train_poison data of shape 718 (718 images) by 8 by 8, the new shape would be 718 by 64
 
-# X_train_denoised = # fill in the code here
+# Used https://scikit-learn.org/stable/auto_examples/decomposition/plot_kernel_pca.html
+# and https://scikit-learn.org/stable/auto_examples/applications/plot_digits_denoising.html
 
+# I used the sk learn example as a starting point for these parameter vals
+kernel_pca = KernelPCA(
+    n_components=16,
+    kernel="rbf",
+    gamma=1e-5,
+    fit_inverse_transform=True,
+    alpha=5e-3,
+    random_state=42,
+)
+# fit principle component analysis
+flat_poision = X_train_poison.reshape(len(X_train_poison), -1)
+fitted_PCA = kernel_pca.fit(flat_poision)
+X_train_denoise = kernel_pca.inverse_transform(fitted_PCA.transform(flat_poision)).reshape(-1, 8, 8)
 
+# visually check denoise
+print_numbers(X_train_denoise[0:10, :, :], y_train[0:10])
 #Part 14-15
 #Determine the 3 models performance but with the denoised training data, X_train_denoised and y_train instead of X_train_poison and y_train
 #Explain how the model performances changed after the denoising process.
-
+print("Denoise:")
+train_and_eval(model_1, X_train_denoise, y_train, X_test, y_test, "Gaussian")
+train_and_eval(model_2, X_train_denoise, y_train, X_test, y_test, "KNN")
+train_and_eval(model_3, X_train_denoise, y_train, X_test, y_test, "MLP")
 
 #Part 16
 #AI-assisted investigation
