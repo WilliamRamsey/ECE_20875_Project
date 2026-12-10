@@ -74,7 +74,7 @@ def dataset_searcher(number_list, images, labels):
 
 
 # displays images in rows of 6 centered.
-def print_numbers(images, labels, max_images = 36, num_cols = 5):
+def print_numbers(images, labels, max_images = 36, num_cols = 5, title = None):
   
   #insert code that when given images and labels (of numpy arrays)
   #the code will plot the images and their labels in the title.
@@ -94,6 +94,8 @@ def print_numbers(images, labels, max_images = 36, num_cols = 5):
   n_rows = int(np.ceil(max_show / n_cols)) # divides down to 1
 
   fig, axs = plt.subplots(n_rows, n_cols, layout="constrained", squeeze=False)
+  if title is not None:
+    fig.suptitle(title, fontsize=16)
 
   for i in range(len(labels)):
     
@@ -108,11 +110,37 @@ def print_numbers(images, labels, max_images = 36, num_cols = 5):
   plt.show()
 
 
-def get_confusion_matrix(predicted, true, n_classes = 10):
-  conf = np.zeros((n_classes, n_classes))
-  # rows are predictions, cols are true
-  # for i in range(len()):
-  pass
+def get_confusion_matrix(predicted, true, n_classes = 10, graph = False, title = "Confusion Matrix"):
+  conf = np.zeros((n_classes, n_classes), dtype=int)
+  # rows are predictions, cols are true classes
+
+  predicted = np.asarray(predicted)
+  true = np.asarray(true)
+
+  for p, t in zip(predicted, true):
+    conf[p, t] += 1
+
+  if graph:
+    fig, ax = plt.subplots(layout="constrained")
+    im = ax.imshow(conf, cmap="Blues")
+    fig.colorbar(im, ax=ax)
+
+    ax.set_xticks(range(n_classes))
+    ax.set_yticks(range(n_classes))
+    ax.set_xlabel("True class")
+    ax.set_ylabel("Predicted class")
+    ax.set_title(title)
+
+    # write the count in each cell, white text on dark cells
+    thresh = conf.max() / 2
+    for i in range(n_classes):
+      for j in range(n_classes):
+        ax.text(j, i, conf[i, j], ha="center", va="center",
+                color="white" if conf[i, j] > thresh else "black")
+
+    plt.show()
+
+  return conf
 
 
 def OverallAccuracy(results, actual_values):
@@ -131,13 +159,14 @@ def train_and_eval(model, X_train, y_train, X_test, y_test, name):
 
   Model_Overall_Accuracy = OverallAccuracy(model_results, y_test)
   print(f"The overall results of the {name} model is " + str(Model_Overall_Accuracy))
+  get_confusion_matrix(model_results, y_test, graph=True, title=f"{name} Confusion Matrix")
 
   all_num = [0,1,2,3,4,5,6,7,8,9]
   samp_images, samp_numbers_labels = dataset_searcher(all_num, X_test, y_test)
   samp_images_flat = samp_images.reshape(samp_images.shape[0], -1)
 
   samp_pred = model.predict(samp_images_flat)
-  print_numbers(samp_images, samp_pred)
+  print_numbers(samp_images, samp_pred, title=f"{name} Example Predictions")
 
 
 
@@ -167,6 +196,7 @@ model1_results = model_1.predict(X_test_reshaped)
 # Part 4 --
 Model1_Overall_Accuracy = OverallAccuracy(model1_results, y_test)
 print("The overall results of the Gaussian model is " + str(Model1_Overall_Accuracy))
+model1_conf = get_confusion_matrix(model1_results, y_test, graph=True, title="Gaussian NB Confusion Matrix")
 
 
 #Part 5 --
@@ -177,7 +207,8 @@ samp_images, samp_numbers_labels = dataset_searcher(all_num, X_test, y_test)
 samp_images_flat = samp_images.reshape(samp_images.shape[0], -1)
 
 samp_gauss_pred = model_1.predict(samp_images_flat)
-print_numbers(samp_images, samp_gauss_pred)
+print_numbers(samp_images, samp_gauss_pred, title="Gaussian Example Predictions")
+
 
 
 #Part 6 --
@@ -192,10 +223,11 @@ model2_results = model_2.predict(X_test_reshaped)
 # **also do a confusion matrix to evaluate accuracy more rigourously in report**
 Model2_Overall_Accuracy = OverallAccuracy(model2_results, y_test)
 print("The overall results of the KNN model is " + str(Model2_Overall_Accuracy))
+model2_conf = get_confusion_matrix(model2_results, y_test, graph=True, title="KNN Confusion Matrix")
 
 # small sample
 samp_knn_pred = model_2.predict(samp_images_flat)
-print_numbers(samp_images, samp_knn_pred)
+print_numbers(samp_images, samp_knn_pred, title="KNN Example Predictions")
 
 
 
@@ -211,10 +243,11 @@ model3_results = model_3.predict(X_test_reshaped)
 # **also do a confusion matrix to evaluate accuracy more rigourously in report**
 Model3_Overall_Accuracy = OverallAccuracy(model3_results, y_test)
 print("The overall results of the MLP model is " + str(Model3_Overall_Accuracy))
+model3_conf = get_confusion_matrix(model3_results, y_test, graph=True, title="MLP Confusion Matrix")
 
 # small test example
 samp_mlp_pred = model_3.predict(samp_images_flat)
-print_numbers(samp_images, samp_mlp_pred)
+print_numbers(samp_images, samp_mlp_pred, title="MLP Example Predictions")
 
 
 #Part 8 --
@@ -239,9 +272,9 @@ model_3.fit(X_train_poison_reshaped, y_train)
 """
 
 print("Noise:")
-train_and_eval(model_1, X_train_poison, y_train, X_test, y_test, "Gaussian")
-train_and_eval(model_2, X_train_poison, y_train, X_test, y_test, "KNN")
-train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP")
+train_and_eval(model_1, X_train_poison, y_train, X_test, y_test, "Gaussian (Noisy)")
+train_and_eval(model_2, X_train_poison, y_train, X_test, y_test, "KNN (Noisy)")
+train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP (Noisy)")
 
 #Part 12-13
 #Denoise the poisoned training data, X_train_poison. 
@@ -272,9 +305,9 @@ print_numbers(X_train_denoise[0:10, :, :], y_train[0:10])
 #Determine the 3 models performance but with the denoised training data, X_train_denoised and y_train instead of X_train_poison and y_train
 #Explain how the model performances changed after the denoising process.
 print("Denoise:")
-train_and_eval(model_1, X_train_denoise, y_train, X_test, y_test, "Gaussian")
-train_and_eval(model_2, X_train_denoise, y_train, X_test, y_test, "KNN")
-train_and_eval(model_3, X_train_denoise, y_train, X_test, y_test, "MLP")
+train_and_eval(model_1, X_train_denoise, y_train, X_test, y_test, "Gaussian (Denoised)")
+train_and_eval(model_2, X_train_denoise, y_train, X_test, y_test, "KNN (Denoised)")
+train_and_eval(model_3, X_train_denoise, y_train, X_test, y_test, "MLP (Denoised)")
 
 #Part 16
 #AI-assisted investigation
