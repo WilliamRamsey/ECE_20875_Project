@@ -11,6 +11,8 @@ from sklearn.neural_network import MLPClassifier
 import matplotlib.pyplot as plt
 # denoiser
 from sklearn.decomposition import KernelPCA
+from scipy import stats
+from matplotlib.ticker import PercentFormatter
 
 rng = np.random.RandomState(1)
 digits = datasets.load_digits()
@@ -109,7 +111,7 @@ def print_numbers(images, labels, max_images = 36, num_cols = 5, title = None):
   # plt.tight_layout()
   plt.show()
 
-
+# Claude authored function
 def get_confusion_matrix(predicted, true, n_classes = 10, graph = False, title = "Confusion Matrix"):
   conf = np.zeros((n_classes, n_classes), dtype=int)
   # rows are predictions, cols are true classes
@@ -147,6 +149,85 @@ def OverallAccuracy(results, actual_values):
   #Calculate the overall accuracy of the model (out of the predicted labels, how many were correct?)
   # print(actual_values == results)
   return np.mean(actual_values == results)
+
+
+# Claude authored function
+# Wald confidence interval for the true test accuracy, from a confusion matrix
+# each test sample is a Bernoulli trial (correct / incorrect), so by the CLT
+# p_hat ~ Normal(p, sqrt(p(1-p)/N)) and the CI is p_hat +/- z* * SE
+def confidence_interval(conf, confidence = 0.95, graph = False, title = "Accuracy Confidence Interval"):
+  conf = np.asarray(conf)
+  N = conf.sum()                   # total test samples
+  p_hat = np.trace(conf) / N       # sample proportion correct
+
+  sd = np.sqrt(p_hat * (1 - p_hat))   # SD of a single correct/incorrect outcome
+  se = sd / np.sqrt(N)                # standard error of p_hat
+  z = stats.norm.ppf(1 - (1 - confidence) / 2)   # 1.96 for 95%
+
+  lower = p_hat - z * se
+  upper = p_hat + z * se
+
+  # normal approximation is reasonable when there are at least 10 successes and 10 failures
+  if N * p_hat < 10 or N * (1 - p_hat) < 10:
+    print(f"Warning: N*p_hat or N*(1-p_hat) < 10, normal approximation may be poor for {title}")
+
+  if graph:
+    x = np.linspace(p_hat - 4 * se, p_hat + 4 * se, 500)
+    y = stats.norm.pdf(x, p_hat, se)
+
+    fig, ax = plt.subplots(layout="constrained")
+    ax.plot(x, y, color="tab:blue")
+    inside = (x >= lower) & (x <= upper)
+    ax.fill_between(x[inside], y[inside], color="tab:blue", alpha=0.3,
+                    label=f"{confidence:.0%} CI [{lower:.2%}, {upper:.2%}]")
+    ax.axvline(p_hat, color="black", linestyle="--", label=f"Sample accuracy {p_hat:.2%}")
+    ax.axvline(lower, color="tab:red", linestyle=":")
+    ax.axvline(upper, color="tab:red", linestyle=":")
+
+    ax.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=1))
+    ax.set_xlabel("Test accuracy")
+    ax.set_ylabel("Probability density")
+    ax.set_title(f"{title} (N = {N}, SE = {se:.2%})")
+    ax.legend()
+    plt.show()
+
+  return p_hat, lower, upper
+
+
+# plots several models' accuracy distributions on one set of axes
+# p_hats, highs, lows are lists from confidence_interval, e.g. [p1, p2, p3], [h1, h2, h3], [l1, l2, l3]
+# confidence must match what was used in confidence_interval (needed to recover each SE)
+def compare_confidence_intervals(p_hats, highs, lows, names = None, confidence = 0.95,
+                                 title = "Model Accuracy Confidence Intervals"):
+  p_hats = np.asarray(p_hats)
+  highs = np.asarray(highs)
+  lows = np.asarray(lows)
+  if names is None:
+    names = [f"Model {i + 1}" for i in range(len(p_hats))]
+
+  # CI width = 2 * z * SE, so SE = (high - low) / (2z)
+  z = stats.norm.ppf(1 - (1 - confidence) / 2)
+  ses = (highs - lows) / (2 * z)
+
+  # x range covers every curve out to 4 SE
+  x = np.linspace(np.min(p_hats - 4 * ses), np.max(p_hats + 4 * ses), 1000)
+
+  fig, ax = plt.subplots(figsize=(9, 5), layout="constrained")
+  for i in range(len(p_hats)):
+    color = plt.cm.tab10(i)
+    y = stats.norm.pdf(x, p_hats[i], ses[i])
+    ax.plot(x, y, color=color,
+            label=f"{names[i]}: {p_hats[i]:.2%} [{lows[i]:.2%}, {highs[i]:.2%}]")
+    inside = (x >= lows[i]) & (x <= highs[i])
+    ax.fill_between(x[inside], y[inside], color=color, alpha=0.25)
+    ax.axvline(p_hats[i], color=color, linestyle="--", linewidth=1)
+
+  ax.xaxis.set_major_formatter(PercentFormatter(1.0, decimals=0))
+  ax.set_xlabel("Test accuracy")
+  ax.set_ylabel("Probability density")
+  ax.set_title(f"{title} ({confidence:.0%} CI shaded)")
+  ax.legend()
+  plt.show()
 
 
 def train_and_eval(model, X_train, y_train, X_test, y_test, name):
@@ -248,6 +329,10 @@ model3_conf = get_confusion_matrix(model3_results, y_test, graph=True, title="ML
 # small test example
 samp_mlp_pred = model_3.predict(samp_images_flat)
 print_numbers(samp_images, samp_mlp_pred, title="MLP Example Predictions")
+
+confidence_interval(model1_conf, graph=True, title="Gaussian NB")
+confidence_interval(model2_conf, graph=True, title="KNN")
+confidence_interval(model3_conf, graph=True, title="MLP")
 
 
 #Part 8 --
