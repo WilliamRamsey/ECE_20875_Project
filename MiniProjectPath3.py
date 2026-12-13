@@ -463,10 +463,13 @@ train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP (Noisy)")
 #When fitting the KernelPCA method, the input image of size 8x8 should be reshaped into 1 dimension
 #So instead of using the X_train_poison data of shape 718 (718 images) by 8 by 8, the new shape would be 718 by 64
 
-# Used https://scikit-learn.org/stable/auto_examples/decomposition/plot_kernel_pca.html
-# and https://scikit-learn.org/stable/auto_examples/applications/plot_digits_denoising.html
+class_PCA, poisioned_scaler, X_train_poison_norm = learn_kernel_pca_basis(X_train_poison, y_train)
 
-# I used the sk learn example as a starting point for these parameter vals
+X_train_denoise = poisioned_scaler.inverse_transform(
+    denoise(X_train_poison_norm, y_train, class_PCA)).reshape(-1, 8, 8)
+example_kernel_denoise, example_kernel_denoise_labels = dataset_searcher([2, 0, 8, 7, 5], X_train_denoise, y_train)
+print_numbers(example_kernel_denoise, example_kernel_denoise_labels, title = "Kernel Denoised Digits")
+
 
 # visually check denoise
 # print_numbers(X_train_denoise[0:10, :, :], y_train[0:10])
@@ -474,12 +477,237 @@ train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP (Noisy)")
 #Determine the 3 models performance but with the denoised training data, X_train_denoised and y_train instead of X_train_poison and y_train
 #Explain how the model performances changed after the denoising process.
 
-print("Denoise:")
+print("Kernel PCA Denoise:")
 train_and_eval(model_1, X_train_denoise, y_train, X_test, y_test, "Gaussian (Denoised)")
 train_and_eval(model_2, X_train_denoise, y_train, X_test, y_test, "KNN (Denoised)")
 train_and_eval(model_3, X_train_denoise, y_train, X_test, y_test, "MLP (Denoised)")
 
 #Part 16
-# AI-assisted investigation (Comparing Linear PCA )
+# AI-assisted investigation (Comparing Linear PCA)
+class_PCA, poisioned_scaler, X_train_poison_norm = learn_linear_pca_basis(X_train_poison, y_train)
 
-# Maybe add a convolutional neural net?
+X_train_denoise = poisioned_scaler.inverse_transform(
+    denoise(X_train_poison_norm, y_train, class_PCA)).reshape(-1, 8, 8)
+example_kernel_denoise, example_kernel_denoise_labels = dataset_searcher([2, 0, 8, 7, 5], X_train_denoise, y_train)
+print_numbers(example_kernel_denoise, example_kernel_denoise_labels, title = "Linear PCA Denoised Digits")
+
+print("Linear PCA Denoise:")
+train_and_eval(model_1, X_train_denoise, y_train, X_test, y_test, "Gaussian (Linear Denoised)")
+train_and_eval(model_2, X_train_denoise, y_train, X_test, y_test, "KNN (Linear Denoised)")
+train_and_eval(model_3, X_train_denoise, y_train, X_test, y_test, "MLP (Linear Denoised)")
+
+
+# Part 16 #2: convolutional nerual network.
+
+# Question: How does a convolutional neural network perform on classifying clean, noisy,
+# kernel PCA denoised, and linear PCA denoised digits?
+# No deep learning framework (torch / tensorflow) is installed, so this is a small CNN
+# written in numpy. It has the same fit / predict interface as the sklearn models, so it
+# works with train_and_eval, get_confusion_matrix, and confidence_interval.
+#
+# Architecture (input 1x8x8, pixels scaled to [0, 1] by dividing by the max value 16):
+#   conv 3x3, 16 filters, padding 1 -> ReLU -> 2x2 max pool   => 16x4x4
+#   conv 3x3, 32 filters, padding 1 -> ReLU -> 2x2 max pool   => 32x2x2
+#   flatten (128) -> dense 10 -> softmax
+# Trained with cross entropy loss, Adam, and L2 weight decay.
+# Hyperparameters were picked up front and NOT tuned on the test set.
+
+# claude authored functions
+def _im2col(x, k=3, pad=1):
+  # (N, C, H, W) -> (N*H*W, C*k*k): one row per output pixel, holding its k x k window
+  N, C, H, W = x.shape
+  xp = np.pad(x, ((0, 0), (0, 0), (pad, pad), (pad, pad)))
+  win = np.lib.stride_tricks.sliding_window_view(xp, (k, k), axis=(2, 3))  # N,C,H,W,k,k
+  return win.transpose(0, 2, 3, 1, 4, 5).reshape(N * H * W, C * k * k)
+
+def _col2im(dcols, shape, k=3, pad=1):
+  # inverse of _im2col for gradients: add each window's gradient back onto its pixels
+  N, C, H, W = shape
+  d = dcols.reshape(N, H, W, C, k, k).transpose(0, 3, 1, 2, 4, 5)  # N,C,H,W,k,k
+  dxp = np.zeros((N, C, H + 2 * pad, W + 2 * pad))
+  for i in range(k):
+    for j in range(k):
+      dxp[:, :, i:i + H, j:j + W] += d[:, :, :, :, i, j]
+  return dxp[:, :, pad:pad + H, pad:pad + W]
+
+def _conv_forward(x, W, b):
+  N, C, H, Wd = x.shape
+  F = W.shape[0]
+  cols = _im2col(x)
+  out = cols @ W.reshape(F, -1).T + b
+  return out.reshape(N, H, Wd, F).transpose(0, 3, 1, 2), cols
+
+def _conv_backward(dout, cols, x_shape, W):
+  F = W.shape[0]
+  d = dout.transpose(0, 2, 3, 1).reshape(-1, F)
+  dW = (d.T @ cols).reshape(W.shape)
+  db = d.sum(axis=0)
+  dx = _col2im(d @ W.reshape(F, -1), x_shape)
+  return dx, dW, db
+
+def _pool_forward(x):
+  # 2x2 max pool, stride 2
+  N, C, H, W = x.shape
+  r = x.reshape(N, C, H // 2, 2, W // 2, 2)
+  out = r.max(axis=(3, 5))
+  mask = (r == out[:, :, :, None, :, None]).astype(float)
+  mask /= mask.sum(axis=(3, 5), keepdims=True)  # split the gradient evenly on ties
+  return out, mask
+
+def _pool_backward(dout, mask):
+  N, C, h, _, w, _ = mask.shape
+  return (mask * dout[:, :, :, None, :, None]).reshape(N, C, h * 2, w * 2)
+
+
+class CNNClassifier:
+  def __init__(self, n_filters=(16, 32), epochs=40, batch_size=32, lr=3e-3,
+               weight_decay=1e-4, random_state=0):
+    self.n_filters = n_filters
+    self.epochs = epochs
+    self.batch_size = batch_size
+    self.lr = lr
+    self.weight_decay = weight_decay
+    self.random_state = random_state
+
+  def _prep(self, X):
+    # accepts (N, 8, 8) images or (N, 64) flattened features
+    return np.asarray(X, dtype=float).reshape(-1, 1, 8, 8) / 16.0
+
+  def _init_params(self):
+    rng = np.random.RandomState(self.random_state)
+    F1, F2 = self.n_filters
+    # He initialization for the ReLU layers
+    self.params = {
+      "W1": rng.randn(F1, 1, 3, 3) * np.sqrt(2 / 9),         "b1": np.zeros(F1),
+      "W2": rng.randn(F2, F1, 3, 3) * np.sqrt(2 / (9 * F1)), "b2": np.zeros(F2),
+      "W3": rng.randn(F2 * 4, 10) * np.sqrt(1 / (F2 * 4)),   "b3": np.zeros(10),
+    }
+
+  def _forward(self, x):
+    p = self.params
+    a1, c1 = _conv_forward(x, p["W1"], p["b1"]); r1 = np.maximum(a1, 0); p1, m1 = _pool_forward(r1)
+    a2, c2 = _conv_forward(p1, p["W2"], p["b2"]); r2 = np.maximum(a2, 0); p2, m2 = _pool_forward(r2)
+    f = p2.reshape(len(x), -1)
+    logits = f @ p["W3"] + p["b3"]
+    cache = (x, a1, c1, m1, p1, a2, c2, m2, p2, f)
+    return logits, cache
+
+  def _loss_and_grads(self, x, y):
+    p = self.params
+    logits, (x, a1, c1, m1, p1, a2, c2, m2, p2, f) = self._forward(x)
+    # softmax cross entropy
+    z = logits - logits.max(axis=1, keepdims=True)
+    probs = np.exp(z) / np.exp(z).sum(axis=1, keepdims=True)
+    n = len(x)
+    loss = -np.log(probs[np.arange(n), y] + 1e-12).mean()
+    loss += 0.5 * self.weight_decay * sum((p[k] ** 2).sum() for k in ("W1", "W2", "W3"))
+
+    g = {}
+    dlogits = probs.copy()
+    dlogits[np.arange(n), y] -= 1
+    dlogits /= n
+    g["W3"] = f.T @ dlogits; g["b3"] = dlogits.sum(axis=0)
+    dp2 = (dlogits @ p["W3"].T).reshape(p2.shape)
+    da2 = _pool_backward(dp2, m2) * (a2 > 0)
+    dp1, g["W2"], g["b2"] = _conv_backward(da2, c2, p1.shape, p["W2"])
+    da1 = _pool_backward(dp1, m1) * (a1 > 0)
+    _, g["W1"], g["b1"] = _conv_backward(da1, c1, x.shape, p["W1"])
+    for k in ("W1", "W2", "W3"):
+      g[k] += self.weight_decay * p[k]
+    return loss, g
+
+  def fit(self, X, y):
+    x = self._prep(X)
+    y = np.asarray(y)
+    self._init_params()
+    rng = np.random.RandomState(self.random_state)
+    # Adam optimizer state
+    m = {k: np.zeros_like(v) for k, v in self.params.items()}
+    v = {k: np.zeros_like(v) for k, v in self.params.items()}
+    b1, b2, eps, t = 0.9, 0.999, 1e-8, 0
+    self.loss_curve_ = []
+    for epoch in range(self.epochs):
+      order = rng.permutation(len(x))
+      epoch_loss = 0
+      for s in range(0, len(x), self.batch_size):
+        idx = order[s:s + self.batch_size]
+        loss, g = self._loss_and_grads(x[idx], y[idx])
+        epoch_loss += loss * len(idx)
+        t += 1
+        for k in self.params:
+          m[k] = b1 * m[k] + (1 - b1) * g[k]
+          v[k] = b2 * v[k] + (1 - b2) * g[k] ** 2
+          m_hat = m[k] / (1 - b1 ** t)
+          v_hat = v[k] / (1 - b2 ** t)
+          self.params[k] -= self.lr * m_hat / (np.sqrt(v_hat) + eps)
+      self.loss_curve_.append(epoch_loss / len(x))
+    return self
+
+  def predict(self, X):
+    logits, _ = self._forward(self._prep(X))
+    return logits.argmax(axis=1)
+
+
+def cnn_gradient_check(n=5, eps=1e-5, seed=0):
+  # concrete check: compare backprop gradients against finite differences
+  rng = np.random.RandomState(seed)
+  cnn = CNNClassifier(n_filters=(4, 6), weight_decay=1e-3, random_state=seed)
+  cnn._init_params()
+  x = cnn._prep(rng.rand(n, 8, 8) * 16)
+  y = rng.randint(0, 10, n)
+  _, g = cnn._loss_and_grads(x, y)
+  worst = 0
+  for k, P in cnn.params.items():
+    for _ in range(5):
+      i = tuple(rng.randint(s) for s in P.shape)
+      old = P[i]
+      P[i] = old + eps; lp, _ = cnn._loss_and_grads(x, y)
+      P[i] = old - eps; lm, _ = cnn._loss_and_grads(x, y)
+      P[i] = old
+      num = (lp - lm) / (2 * eps)
+      rel = abs(num - g[k][i]) / max(1e-8, abs(num) + abs(g[k][i]))
+      worst = max(worst, rel)
+  return worst
+
+
+print("CNN gradient check, worst relative error:", cnn_gradient_check())
+
+# rebuild both denoised training sets (X_train_denoise above was overwritten by the linear run)
+kernel_basis, kernel_scaler, kernel_norm = learn_kernel_pca_basis(X_train_poison, y_train)
+X_train_kernel_denoise = kernel_scaler.inverse_transform(
+    denoise(kernel_norm, y_train, kernel_basis)).reshape(-1, 8, 8)
+linear_basis, linear_scaler, linear_norm = learn_linear_pca_basis(X_train_poison, y_train)
+X_train_linear_denoise = linear_scaler.inverse_transform(
+    denoise(linear_norm, y_train, linear_basis)).reshape(-1, 8, 8)
+
+cnn_show = True  # set False to skip the figures
+cnn_stages = [
+  ("Clean", X_train),
+  ("Noisy", X_train_poison),
+  ("Kernel PCA Denoised", X_train_kernel_denoise),
+  ("Linear PCA Denoised", X_train_linear_denoise),
+]
+cnn_example_images, cnn_example_labels = dataset_searcher([2, 0, 8, 7, 5], X_test, y_test)
+
+cnn_results = []
+for stage_name, X_stage in cnn_stages:
+  cnn = CNNClassifier(random_state=0).fit(X_stage, y_train)
+  cnn_pred = cnn.predict(X_test)  # always evaluated on the clean test set
+  cnn_conf = get_confusion_matrix(cnn_pred, y_test, graph=cnn_show,
+                                  title=f"CNN ({stage_name}) Confusion Matrix")
+  cnn_p, cnn_low, cnn_high = confidence_interval(cnn_conf, title=f"CNN ({stage_name})")
+  cnn_results.append((stage_name, cnn_p, cnn_low, cnn_high))
+  print(f"The overall results of the CNN ({stage_name}) model is {OverallAccuracy(cnn_pred, y_test)}")
+  if cnn_show:
+    print_numbers(cnn_example_images, cnn.predict(cnn_example_images),
+                  title=f"CNN ({stage_name}) Example Predictions")
+
+print("\nCNN test accuracy by training data (N = %d test images)" % len(y_test))
+print(f"{'Training Data':<22}{'Accuracy':>10}{'95% CI':>20}")
+for stage_name, cnn_p, cnn_low, cnn_high in cnn_results:
+  print(f"{stage_name:<22}{cnn_p:>10.1%}{f'[{cnn_low:.1%}, {cnn_high:.1%}]':>20}")
+
+if cnn_show:
+  compare_confidence_intervals([r[1] for r in cnn_results], [r[3] for r in cnn_results],
+                               [r[2] for r in cnn_results], [r[0] for r in cnn_results],
+                               title="CNN Accuracy Confidence Intervals")
