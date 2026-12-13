@@ -1,3 +1,4 @@
+# 100% claude generated experiments. Not included in the final report
 # Compare linear PCA denoising against Kernel PCA denoising on the poisoned training data
 import warnings
 import numpy as np

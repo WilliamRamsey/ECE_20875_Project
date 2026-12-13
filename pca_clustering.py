@@ -1,3 +1,4 @@
+# 100% claude generated experiments. Not included in the final report
 # PCA (3 components) on the clean digits, then KMeans clustering in that 3D space
 import numpy as np
 import matplotlib.pyplot as plt
