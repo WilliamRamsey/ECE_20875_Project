@@ -200,8 +200,8 @@ def confidence_interval(conf, confidence = 0.95, graph = False, title = "Accurac
 def compare_confidence_intervals(p_hats, highs, lows, names = None, confidence = 0.95,
                                  title = "Model Accuracy Confidence Intervals"):
   p_hats = np.asarray(p_hats)
-  highs = np.asarray(highs)
-  lows = np.asarray(lows)
+  # sort each pair so a swapped high/low still works (a negative SE would make every pdf value NaN)
+  highs, lows = np.maximum(highs, lows), np.minimum(highs, lows)
   if names is None:
     names = [f"Model {i + 1}" for i in range(len(p_hats))]
 
@@ -230,7 +230,7 @@ def compare_confidence_intervals(p_hats, highs, lows, names = None, confidence =
   plt.show()
 
 
-def train_and_eval(model, X_train, y_train, X_test, y_test, name):
+def train_and_eval(model, X_train, y_train, X_test, y_test, name, show=False):
   # flatten
   train_features_reshaped = X_train.reshape(X_train.shape[0], -1)
   test_features_reshaped = X_test.reshape(X_test.shape[0], -1)
@@ -240,14 +240,15 @@ def train_and_eval(model, X_train, y_train, X_test, y_test, name):
 
   Model_Overall_Accuracy = OverallAccuracy(model_results, y_test)
   print(f"The overall results of the {name} model is " + str(Model_Overall_Accuracy))
-  get_confusion_matrix(model_results, y_test, graph=True, title=f"{name} Confusion Matrix")
+  get_confusion_matrix(model_results, y_test, graph=show, title=f"{name} Confusion Matrix")
 
   all_num = [0,1,2,3,4,5,6,7,8,9]
   samp_images, samp_numbers_labels = dataset_searcher(all_num, X_test, y_test)
   samp_images_flat = samp_images.reshape(samp_images.shape[0], -1)
 
   samp_pred = model.predict(samp_images_flat)
-  print_numbers(samp_images, samp_pred, title=f"{name} Example Predictions")
+  if show:
+    print_numbers(samp_images, samp_pred, title=f"{name} Example Predictions")
 
 
 
@@ -288,7 +289,7 @@ samp_images, samp_numbers_labels = dataset_searcher(all_num, X_test, y_test)
 samp_images_flat = samp_images.reshape(samp_images.shape[0], -1)
 
 samp_gauss_pred = model_1.predict(samp_images_flat)
-print_numbers(samp_images, samp_gauss_pred, title="Gaussian Example Predictions")
+# print_numbers(samp_images, samp_gauss_pred, title="Gaussian Example Predictions")
 
 
 
@@ -304,11 +305,11 @@ model2_results = model_2.predict(X_test_reshaped)
 # **also do a confusion matrix to evaluate accuracy more rigourously in report**
 Model2_Overall_Accuracy = OverallAccuracy(model2_results, y_test)
 print("The overall results of the KNN model is " + str(Model2_Overall_Accuracy))
-model2_conf = get_confusion_matrix(model2_results, y_test, graph=True, title="KNN Confusion Matrix")
+model2_conf = get_confusion_matrix(model2_results, y_test, graph=False, title="KNN Confusion Matrix")
 
 # small sample
 samp_knn_pred = model_2.predict(samp_images_flat)
-print_numbers(samp_images, samp_knn_pred, title="KNN Example Predictions")
+# print_numbers(samp_images, samp_knn_pred, title="KNN Example Predictions")
 
 
 
@@ -328,17 +329,21 @@ model3_conf = get_confusion_matrix(model3_results, y_test, graph=True, title="ML
 
 # small test example
 samp_mlp_pred = model_3.predict(samp_images_flat)
-print_numbers(samp_images, samp_mlp_pred, title="MLP Example Predictions")
+# print_numbers(samp_images, samp_mlp_pred, title="MLP Example Predictions")
 
-confidence_interval(model1_conf, graph=True, title="Gaussian NB")
-confidence_interval(model2_conf, graph=True, title="KNN")
-confidence_interval(model3_conf, graph=True, title="MLP")
+p_hat = np.zeros(3)
+high = np.zeros(3)
+low = np.zeros(3)
+p_hat[0], low[0], high[0] = confidence_interval(model1_conf, graph=False, title="Gaussian NB")
+p_hat[1], low[1], high[1] = confidence_interval(model2_conf, graph=False, title="KNN")
+p_hat[2], low[2], high[2] = confidence_interval(model3_conf, graph=False, title="MLP")
+# compare_confidence_intervals(p_hat, high, low, ["Gaussian NB", "KNN", "MLP"])
 
 
 #Part 8 --
 #Poisoning
 # Code for generating poison data. There is nothing to change here.
-noise_scale = 20
+noise_scale = 10
 
 poison = rng.normal(scale=noise_scale, size=X_train.shape)
 X_train_poison = X_train + poison
@@ -356,10 +361,16 @@ model_2.fit(X_train_poison_reshaped, y_train)
 model_3.fit(X_train_poison_reshaped, y_train)
 """
 
+# example of poisioning
+class_numbers = [2,0,8,7,5]
+example_noise , example_noise_labels = dataset_searcher(class_numbers, X_train_poison, y_train)
+print_numbers(example_noise, example_noise_labels)
+
 print("Noise:")
 train_and_eval(model_1, X_train_poison, y_train, X_test, y_test, "Gaussian (Noisy)")
 train_and_eval(model_2, X_train_poison, y_train, X_test, y_test, "KNN (Noisy)")
 train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP (Noisy)")
+
 
 #Part 12-13
 #Denoise the poisoned training data, X_train_poison. 
