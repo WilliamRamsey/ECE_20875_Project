@@ -242,7 +242,8 @@ def train_and_eval(model, X_train, y_train, X_test, y_test, name, show=False):
 
   Model_Overall_Accuracy = OverallAccuracy(model_results, y_test)
   print(f"The overall results of the {name} model is " + str(Model_Overall_Accuracy))
-  get_confusion_matrix(model_results, y_test, graph=show, title=f"{name} Confusion Matrix")
+  # claude authored: keep the confusion matrix so it can be returned
+  conf = get_confusion_matrix(model_results, y_test, graph=show, title=f"{name} Confusion Matrix")
 
   all_num = [0,1,2,3,4,5,6,7,8,9]
   samp_images, samp_numbers_labels = dataset_searcher(all_num, X_test, y_test)
@@ -251,6 +252,9 @@ def train_and_eval(model, X_train, y_train, X_test, y_test, name, show=False):
   samp_pred = model.predict(samp_images_flat)
   if show:
     print_numbers(samp_images, samp_pred, title=f"{name} Example Predictions")
+
+  # claude authored: return the confusion matrix for confidence intervals
+  return conf
 
 
 """
@@ -455,6 +459,23 @@ train_and_eval(model_1, X_train_poison, y_train, X_test, y_test, "Gaussian (Nois
 train_and_eval(model_2, X_train_poison, y_train, X_test, y_test, "KNN (Noisy)")
 train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP (Noisy)")
 """
+
+# claude authored: 95% confidence intervals for the test accuracy of each model
+# trained on the noisy data (used in the Noisy row of Table 3)
+noisy_confs = [
+  train_and_eval(model_1, X_train_poison, y_train, X_test, y_test, "Gaussian (Noisy)"),
+  train_and_eval(model_2, X_train_poison, y_train, X_test, y_test, "KNN (Noisy)"),
+  train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP (Noisy)"),
+]
+noisy_names = ["Gaussian NB", "KNN", "MLP"]
+noisy_p_hat = np.zeros(3)
+noisy_low = np.zeros(3)
+noisy_high = np.zeros(3)
+for i, (conf, name) in enumerate(zip(noisy_confs, noisy_names)):
+  noisy_p_hat[i], noisy_low[i], noisy_high[i] = confidence_interval(conf, graph=False, title=f"{name} (Noisy)")
+  print(f"{name} (Noisy): {noisy_p_hat[i]:.1%}  95% CI [{noisy_low[i]:.1%}, {noisy_high[i]:.1%}]")
+# compare_confidence_intervals(noisy_p_hat, noisy_high, noisy_low, noisy_names,
+#                              title="Noisy Model Accuracy Confidence Intervals")
 
 
 #Part 12-13
