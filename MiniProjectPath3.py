@@ -10,9 +10,10 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
 import matplotlib.pyplot as plt
 # denoiser
-from sklearn.decomposition import KernelPCA
+from sklearn.decomposition import KernelPCA, PCA
 from scipy import stats
 from matplotlib.ticker import PercentFormatter
+from sklearn.preprocessing import MinMaxScaler
 
 rng = np.random.RandomState(1)
 digits = datasets.load_digits()
@@ -194,6 +195,7 @@ def confidence_interval(conf, confidence = 0.95, graph = False, title = "Accurac
   return p_hat, lower, upper
 
 
+# Clause authored function
 # plots several models' accuracy distributions on one set of axes
 # p_hats, highs, lows are lists from confidence_interval, e.g. [p1, p2, p3], [h1, h2, h3], [l1, l2, l3]
 # confidence must match what was used in confidence_interval (needed to recover each SE)
@@ -257,7 +259,7 @@ class_numbers = [2,0,8,7,5]
 class_number_images , class_number_labels = dataset_searcher(class_numbers, images, labels)
 
 #Part 2 -- 
-print_numbers(class_number_images , class_number_labels)
+# print_numbers(class_number_images , class_number_labels)
 
 
 model_1 = GaussianNB()
@@ -278,7 +280,7 @@ model1_results = model_1.predict(X_test_reshaped)
 # Part 4 --
 Model1_Overall_Accuracy = OverallAccuracy(model1_results, y_test)
 print("The overall results of the Gaussian model is " + str(Model1_Overall_Accuracy))
-model1_conf = get_confusion_matrix(model1_results, y_test, graph=True, title="Gaussian NB Confusion Matrix")
+model1_conf = get_confusion_matrix(model1_results, y_test, graph=False, title="Gaussian NB Confusion Matrix")
 
 
 #Part 5 --
@@ -325,7 +327,7 @@ model3_results = model_3.predict(X_test_reshaped)
 # **also do a confusion matrix to evaluate accuracy more rigourously in report**
 Model3_Overall_Accuracy = OverallAccuracy(model3_results, y_test)
 print("The overall results of the MLP model is " + str(Model3_Overall_Accuracy))
-model3_conf = get_confusion_matrix(model3_results, y_test, graph=True, title="MLP Confusion Matrix")
+model3_conf = get_confusion_matrix(model3_results, y_test, graph=False, title="MLP Confusion Matrix")
 
 # small test example
 samp_mlp_pred = model_3.predict(samp_images_flat)
@@ -364,12 +366,15 @@ model_3.fit(X_train_poison_reshaped, y_train)
 # example of poisioning
 class_numbers = [2,0,8,7,5]
 example_noise , example_noise_labels = dataset_searcher(class_numbers, X_train_poison, y_train)
-print_numbers(example_noise, example_noise_labels)
+# print_numbers(example_noise, example_noise_labels)
 
 print("Noise:")
+# training models
+"""
 train_and_eval(model_1, X_train_poison, y_train, X_test, y_test, "Gaussian (Noisy)")
 train_and_eval(model_2, X_train_poison, y_train, X_test, y_test, "KNN (Noisy)")
 train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP (Noisy)")
+"""
 
 
 #Part 12-13
@@ -382,28 +387,41 @@ train_and_eval(model_3, X_train_poison, y_train, X_test, y_test, "MLP (Noisy)")
 # and https://scikit-learn.org/stable/auto_examples/applications/plot_digits_denoising.html
 
 # I used the sk learn example as a starting point for these parameter vals
+X_train_poison_flat = MinMaxScaler().fit_transform(X_train_poison.reshape(len(X_train_poison), -1))
+X_train_for_pca = MinMaxScaler().fit_transform(X_train.reshape(len(X_train), -1))
+
+
 kernel_pca = KernelPCA(
-    n_components=16,
+    n_components=X_train_poison.shape[0], # perfectly reconstruct and see what happens
     kernel="rbf",
-    gamma=1e-5,
+    gamma=1e-3,
     fit_inverse_transform=True,
     alpha=5e-3,
     random_state=42,
 )
 # fit principle component analysis
 flat_poision = X_train_poison.reshape(len(X_train_poison), -1)
-fitted_PCA = kernel_pca.fit(flat_poision)
+
+fitted_PCA = kernel_pca.fit(X_train_for_pca.reshape(len(X_train_for_pca), -1))
 X_train_denoise = kernel_pca.inverse_transform(fitted_PCA.transform(flat_poision)).reshape(-1, 8, 8)
 
 # visually check denoise
-print_numbers(X_train_denoise[0:10, :, :], y_train[0:10])
+# print_numbers(X_train_denoise[0:10, :, :], y_train[0:10])
 #Part 14-15
 #Determine the 3 models performance but with the denoised training data, X_train_denoised and y_train instead of X_train_poison and y_train
 #Explain how the model performances changed after the denoising process.
+"""
 print("Denoise:")
 train_and_eval(model_1, X_train_denoise, y_train, X_test, y_test, "Gaussian (Denoised)")
 train_and_eval(model_2, X_train_denoise, y_train, X_test, y_test, "KNN (Denoised)")
 train_and_eval(model_3, X_train_denoise, y_train, X_test, y_test, "MLP (Denoised)")
+"""
 
 #Part 16
-#AI-assisted investigation
+#AI-assisted investigation (linear PCA)
+pca = PCA(n_components=64, random_state=42)
+
+# yes, we just reconstructed on the model we fitted from.
+pca.fit(X_train.reshape(len(X_train), -1))
+X_reconstructed_pca = pca.inverse_transform(pca.transform(flat_poision)).reshape(-1, 8, 8)
+# print_numbers(X_reconstructed_pca[0:10, :, :], y_train[0:10])
