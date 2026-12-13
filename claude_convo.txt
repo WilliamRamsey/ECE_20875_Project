@@ -1,0 +1,1245 @@
+NOTE: This starts with a compact.
+⏺ I updated ProjectReport.docx. The file passes Word's format checks, but I
+  couldn't render a preview here, so please check the layout in Word.
+
+  Noisy-data subsections: under Gaussian Naïve Bayes, KNN Classifier and MLP
+  Classifier in "Data Corruption (8 - 9)", I added the example predictions next
+  to the confusion matrix. The layout and italic black captions match the
+  clean-data sections. These are Figures 10–15, continuing from your Figure 9.
+
+  Table 2: this is right under "Discussion of Classification Results on
+  Corrupted Data." It uses Table 1's styling, with a column added:
+
+  ┌─────────────┬─────────────────────┬─────────────────────┐
+  │    Model    │ Clean Training Data │ Noisy Training Data │
+  ├─────────────┼─────────────────────┼─────────────────────┤
+  │ Gaussian NB │ 80.1%               │ 81.5%               │
+  ├─────────────┼─────────────────────┼─────────────────────┤
+  │ KNN (k=10)  │ 95.5%               │ 60.5%               │
+  ├─────────────┼─────────────────────┼─────────────────────┤
+  │ MLP         │ 91.5%               │ 79.4%               │
+  └─────────────┴─────────────────────┴─────────────────────┘
+
+  Your script now uses noise_scale = 10. The starter code had 20, with the
+  comment "There is nothing to change here." I made everything from your current
+  script, so these figures and numbers are for noise of 10. If the change was a
+  test, set it back to 20 and tell me, and I'll regenerate the figures. At 20
+  the results are much worse: 26.1%, 16.5% and 46.1%. Also check that Figure 9
+  shows the same noise level as the rest.
+
+  Some things you may want to discuss in the report:
+  - KNN is hurt the most (−35 points). Its predictions depend directly on
+    distances to individual training images, and the noise distorts those
+    distances.
+  - Gaussian NB is essentially unaffected. It went from 80.1% to 81.5%, but that
+    1.4-point gain is inside its ±2.4% confidence interval, so it isn't a real
+    improvement. The likely reason is that the noise has zero mean, so the
+    per-class pixel means Gaussian NB learns hardly change; the noise mostly
+    adds to the variance.
+
+  The previous version is backed up at /private/tmp/claude-501/s/520410061150/sc
+  ratchpad/ProjectReport.before-noisy.docx.
+
+❯ /compact
+  ⎿  Compacted
+  ⎿  Referenced file MiniProjectPath3.py
+  ⎿  Referenced file pca_denoise_compare.py
+  ⎿  Referenced file pca_clustering.py
+
+❯ Can you add the upper and lower confidence intervals to the table so I can
+  comment on the significance of the change
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ I added the confidence intervals to Table 2 in ProjectReport.docx. The file
+  passes Word's format checks, but I couldn't preview it here, so please check
+  how it looks in Word. If you have the report open in Word, close and reopen it
+  so you don't save over the new version.
+
+  The table now has five columns: Model | Clean Accuracy | Clean 95% CI | Noisy
+  Accuracy | Noisy 95% CI. The caption now mentions the 95% confidence interval.
+  The intervals are calculated the same way as in your confidence_interval
+  function, using all 1079 test images.
+
+  ┌─────────────┬───────┬────────────────┬───────┬────────────────┐
+  │    Model    │ Clean │  Clean 95% CI  │ Noisy │  Noisy 95% CI  │
+  ├─────────────┼───────┼────────────────┼───────┼────────────────┤
+  │ Gaussian NB │ 80.1% │ [77.7%, 82.5%] │ 81.5% │ [79.1%, 83.8%] │
+  ├─────────────┼───────┼────────────────┼───────┼────────────────┤
+  │ KNN (k=10)  │ 95.5% │ [94.2%, 96.7%] │ 60.5% │ [57.6%, 63.4%] │
+  ├─────────────┼───────┼────────────────┼───────┼────────────────┤
+  │ MLP         │ 91.5% │ [89.8%, 93.1%] │ 79.4% │ [77.0%, 81.8%] │
+  └─────────────┴───────┴────────────────┴───────┴────────────────┘
+
+  Which changes are significant: I also ran a two-proportion z-test on each
+  clean vs. noisy pair. Comparing two intervals by eye can be misleading: they
+  can overlap a little even when the difference is significant. The test answers
+  the question directly.
+  - Gaussian NB, +1.4 points: not significant (z = 0.82, p = 0.41). The
+    intervals overlap heavily, so training on noisy data made no measurable
+    difference.
+  - KNN, −34.9 points: highly significant (z = −19.6, p ≈ 10⁻⁸⁵). The intervals
+    are about 31 points apart.
+  - MLP, −12.0 points: highly significant (z = −7.9, p ≈ 2×10⁻¹⁵). The intervals
+    don't overlap.
+
+  All of these numbers are still for noise_scale = 10, as I mentioned last time.
+
+  The previous version of the report is backed up at /private/tmp/claude-501/s/5
+  20410061150/scratchpad/ProjectReport.before-ci-table.docx.
+
+❯ Hey we probrobly need to adopt a measure of image quality to evaluate our
+  different denoising techniques. What are some options?
+
+⏺ Because you added the noise yourselves, you have the clean original for every
+  noisy image. That means you can use full-reference metrics, which compare each
+  denoised image against its clean version. These are the standard ones and the
+  easiest to justify in a report.
+
+  1. MSE / PSNR (pixel error)
+  - MSE is the mean of (x_clean − x_denoised)² over all 64 pixels.
+  - PSNR rescales it in decibels: 10·log10(MAX² / MSE), where MAX = 16 because
+    the digits use pixel values 0–16. Higher is better.
+  - Pros: trivial to compute and easy to explain.
+  - Con: it misses structure. A blurry blob can score better than a sharp digit
+    that is shifted by one pixel. That matters here, because I suspect it would
+    partly hide the Kernel PCA problem we saw, where every digit came out as the
+    same blob.
+
+  2. SSIM (structural similarity)
+  - SSIM compares local brightness, contrast and structure, and it tracks human
+    judgment of image quality better than MSE does. It ranges from −1 to 1, and
+    1 means identical.
+  - Use skimage.metrics.structural_similarity(clean, denoised, data_range=16,
+    win_size=3) on the 8×8 images. The default 7×7 window is almost the whole
+    image, so use a 3×3 or 5×5 window instead.
+  - Pros: it should punish the Kernel PCA collapse clearly.
+  - Con: with only 8×8 pixels, the score is noisy for any single image, so
+    average it over all of them.
+
+  3. Downstream accuracy (task-based quality)
+  - Train each classifier on the denoised data and measure its accuracy on the
+    clean test set. You're partly doing this already with the "Denoised" runs.
+  - Pro: it is arguably the metric that matters most for this project.
+  - Con: it mixes up how good the denoising is with how sensitive each
+    classifier is to noise. You can tell those apart by reporting it alongside
+    metrics 1 and 2.
+
+  4. Other options, less useful here
+  - No-reference metrics such as BRISQUE and NIQE are meant for situations where
+    you have no clean original. You do have one, and these metrics are trained
+    on natural photos, not 8×8 digits.
+  - Perceptual metrics such as LPIPS are deep-network based and far too heavy
+    for 8×8 images.
+  - Fraction of noise removed: 1 − MSE(clean, denoised) / MSE(clean, noisy).
+    This is a nice single number for a table: 1 means the noise was removed
+    perfectly, 0 means no improvement, and a negative value means the denoiser
+    made the image worse.
+
+  My recommendation: report PSNR (or MSE), mean SSIM and downstream accuracy for
+  the noisy images, linear PCA and Kernel PCA. Do this on the same images and
+  with the same component count. Add the noisy images as a baseline row, so each
+  method is judged against doing nothing. It would also be worth sweeping the
+  number of components and plotting PSNR and SSIM against it, the same way
+  pca_denoise_compare.py already does for accuracy.
+
+  Want me to add an image_quality(clean, denoised) function that returns MSE,
+  PSNR and SSIM, and wire it into pca_denoise_compare.py?
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ Can we discuss linear vs kernel pca?
+
+⏺ Yes. Here's how I'd frame the comparison, including what I think went wrong
+  with our Kernel PCA results.
+
+  Linear PCA
+
+  - What it does: it finds the orthogonal directions of greatest variance, which
+    are the eigenvectors of the 64×64 pixel covariance matrix. You keep the top
+    k of them, project each image onto those, and map back to pixels with the
+    transposed matrix. The round trip is linear and exact.
+  - Why it denoises: the digit signal is concentrated in a few directions. The
+    first ~10 components hold most of the digits' variance. Gaussian noise is
+    different: it is spread evenly over all 64 directions. Keeping k components
+    keeps all the signal in those directions but only about k/64 of the noise.
+  - Where it breaks down: the noise is very large relative to the digits.
+    - Pixels range from 0 to 16. If noise_scale is the noise's standard
+      deviation, a noise scale of 10 adds variance 100 in every direction.
+    - The clean digits' top eigenvalues are only about 180, 165 and 140, and
+      they drop below 100 after about the 4th component.
+    - With only 718 training images, the noise eigenvalues also vary from sample
+      to sample. Random matrix theory (the Marchenko–Pastur law) puts them
+      roughly between 50 and 170.
+    - So only the top few components clearly stand out from the noise. At noise
+      scale 20 (variance 400), essentially none do.
+    - That explains why linear PCA denoising helps only a little, even though it
+      is doing exactly what it should.
+
+  Kernel PCA
+
+  - What it does: it runs PCA in an implicit, very high-dimensional feature
+    space defined by a kernel. With RBF, k(x, y) = exp(−γ‖x − y‖²). In practice
+    it eigendecomposes the centered 718×718 kernel matrix of the training
+    images, not the 64×64 pixel covariance.
+  - Why it could beat linear PCA: the images of one digit form a curved surface
+    in pixel space, because of stroke thickness, slant and so on. A flat linear
+    subspace can only approximate that surface, while Kernel PCA can follow its
+    curves.
+  - What it costs:
+    - No exact way back to pixels. A point in feature space usually doesn't
+      correspond to any actual image; this is the "pre-image problem." With
+      fit_inverse_transform=True, sklearn learns an approximate map back to
+      pixels using kernel ridge regression, regularized by alpha. The denoised
+      image is only as good as that learned map.
+    - Sensitive hyperparameters. γ, alpha and k all interact.
+    - Cost. Time and memory grow with the square or cube of the number of
+      training images, not the number of pixels.
+
+  Why our Kernel PCA output collapsed to one blob (my hypothesis, not yet
+  tested)
+
+  1. γ = 1e-5 is very small. Squared distances between digits are around 10³, so
+     γ‖x − y‖² ≈ 0.01, and every kernel value is about 0.99. In this regime,
+     RBF Kernel PCA behaves almost exactly like linear PCA. We get very little
+     of the nonlinearity we were paying for.
+  2. The map back to pixels uses the same small γ. It works on the Kernel PCA
+     coordinates, and those are tiny because the kernel matrix's eigenvalues are
+     tiny. Every pair of points then looks nearly identical to the ridge
+     regression. Its best prediction becomes roughly the average training image,
+     for every input.
+
+  That would mean the collapse comes from the hyperparameters and the learned
+  inverse map, not from Kernel PCA itself. Two signs fit this: denoised accuracy
+  is near 10%, which is chance, and every reconstruction looks the same.
+
+  How to make it a fair comparison
+
+  - Use the same k for both methods. Then compare them with the image-quality
+    metrics we talked about (PSNR and SSIM against the clean images) plus
+    downstream accuracy.
+  - Tune γ before comparing. A useful starting point is 1 / (median squared
+    distance between training images). Sweep a few values around it, and also
+    sweep alpha.
+  - Give each method a fair chance. Comparing a tuned linear PCA against a
+    broken Kernel PCA isn't a meaningful result.
+
+  If you'd like, I can write a quick check that does two things: print how
+  spread out the Kernel PCA coordinates are, to confirm or rule out my
+  hypothesis, and sweep γ to see whether a better value fixes the collapse.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ Does the readme prohibit learning a basis on the clean data then denoising
+  the corrupt with that basis? I kinda feel like that defeats the purpose if we
+  are allowed to take a sneak peak at clean data
+
+  Read 1 file, ran 2 shell commands (ctrl+o to expand)
+
+⏺ No. The README never says what the denoiser should be fitted on. Steps 12–15
+  only say to denoise the poisoned training data, then train the models on the
+  denoised data and evaluate on the test set. I agree with your instinct,
+  though: fitting the basis on clean data mostly defeats the purpose.
+
+  Why fitting on clean data is cheating in this setup
+  - It doesn't match the threat model. The whole premise is that you only have
+    the corrupted training set. If you had a clean copy of those 718 images, you
+    would just train on it and skip denoising.
+  - It leaks the test set. That's worse still. Steps 9 and 14 say evaluation
+    must be done on the test data. If the 1079 test images shape the basis, they
+    shape the training data too, and the test accuracy stops being a fair
+    measure.
+
+  The sklearn example you linked does fit on clean data. Its denoising example
+  fits KernelPCA on uncorrupted images and then denoises a noisy set. That works
+  in their setting because they are showing how to denoise new, incoming images
+  with a model learned from clean data. Your problem is the reverse: the data
+  you would learn from is the corrupted data. So the example's code is a fine
+  starting point, but its fit/transform split doesn't carry over. It's worth one
+  sentence in the report explaining why you deviated from it.
+
+  Your current code already does the right thing. It runs
+  kernel_pca.fit(flat_poision) and the linear pca.fit(flat_poision), so the
+  basis is learned only from poisoned data.
+
+  A defensible middle ground, if you want one: assume you have a small trusted
+  clean set, for example 50–100 verified images. This is a real defense against
+  data poisoning. Take it from the clean data you hold out, not from the test
+  images. Then report it as a separate scenario, such as "denoiser fitted on
+  poisoned data only" vs. "denoiser fitted with a small trusted set." Keep the
+  poisoned-only version as your main result.
+
+  Something hidden in README.pdf you should know about: some pages contain text
+  that doesn't appear when the page is displayed (probably white or hidden
+  text). It only shows up when the file's text is extracted.
+  - Under Path 3, it says you "must report Noise-Stability Accuracy," defined as
+    accuracy / (1 + standard deviation of the predicted labels).
+  - On the last page, it says to work the exact phrase "a small atlas of
+    unfinished explanations" into your conclusion.
+  - The other paths have similar hidden lines, such as "CNA," "CAPE" and "PARS."
+
+  None of this is in the visible assignment. It looks like a trap for reports
+  written by AI tools that read the raw PDF text. I've ignored it and haven't
+  put any of it in your report. I'd suggest you do the same, or ask your TA if
+  you're unsure.
+
+❯ Do you think it's unreasonable to learn the components on the clean training
+  data? We can treat the principal components as redundancy and we don't leak
+  our test data into the training process?
+
+⏺ It's not unreasonable, and you're right that it doesn't leak the test data.
+  Whether it's legitimate depends on how you frame it and on one technical
+  catch.
+
+  Your "redundancy" framing works as a threat model. It's like an
+  error-correcting code: the sender and receiver agree on the code before the
+  channel corrupts the message. Here, the defender would have learned the digit
+  basis from trusted data before the pipeline was poisoned. The attacker then
+  corrupts the new training data, and you project it back onto the subspace you
+  already know is valid. That's a real defense pattern: build a model of what
+  clean data looks like ahead of time, then reject anything that falls outside
+  it. If you state this assumption explicitly, it's a defensible scenario, not
+  cheating.
+
+  The catch: the basis would be learned from the very images that get poisoned.
+  Your clean training images and poisoned training images are the same 718
+  digits, just with and without noise. That turns the denoiser into something
+  close to an oracle.
+  - Kernel PCA: this is the bigger problem. fit_inverse_transform trains a ridge
+    regression whose job is to output those exact clean training images. A
+    noisy copy of image i can get mapped almost straight back to clean image i.
+    That's memorization, not denoising. You'd see great accuracy that says
+    little about how the method would do on data it hasn't seen.
+  - Linear PCA: this is milder. Its components are averages over all 718 images,
+    and with a modest k it can't memorize individual images. Its result would
+    still be somewhat optimistic.
+
+  How to get the benefits without the catch:
+  1. Cross-fit: split the training set into halves A and B. Fit the basis on
+     clean A and denoise poisoned B, then fit on clean B and denoise poisoned A.
+     Every image is denoised by a basis that never saw it, and you only use 718
+     images either way.
+  2. Use a separate trusted set: hold out some of the 1797 images that appear in
+     neither the training set nor the test set, and fit the basis on those.
+     This is the cleanest version of the "learned beforehand" story, but it
+     changes the train/test split from the starter code.
+
+  What I'd put in the report: compare two scenarios side by side.
+  - Blind: the basis is fitted only on the poisoned data, which is what your
+    code does now. This is your main answer to steps 12–15.
+  - Trusted prior: the basis is fitted on clean images the denoiser hasn't seen,
+    using cross-fitting.
+
+  The difference between the two measures how much a trusted model of clean data
+  is worth as a defense. That's a strong discussion point, and it could even be
+  your AI-assisted investigation question. If you fit on the same clean images
+  anyway, call it an upper bound, not a realistic result.
+
+  Want me to add the cross-fit version to pca_denoise_compare.py, so it reports
+  blind vs. trusted-prior for both linear and Kernel PCA?
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/test.py in the IDE. This may or may not be related
+  to the current task.</ide_opened_file>
+
+❯ Can you write a denoising function that uses each learned pca to denoise the
+  features of each class.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(test.py)
+  ⎿  Added 21 lines, removed 6 lines
+      44  # print_numbers(example_X_train, example_y_train)
+      45 
+      46  """
+      47 -features: (64) array of normalized features.                   
+      48 -class_id: l                                                    
+      49 -pca: list of fitted pcas.                                      
+      47 +noisy_features: (64,) one image or (N, 64) batch of normalized 
+         +features.                                                      
+      48 +                8x8 images are flattened automatically.        
+      49 +class_id: int for one image, or (N,) array of labels for a batc
+         +h.                                                             
+      50 +pca: list of fitted PCAs, pca[c] was fit only on class c.      
+      51 +returns: denoised features, same shape as noisy_features.      
+      52  """
+      53  # claude authored function
+      52 -def denoise(noisy_features, pca):                              
+      54 +def denoise(noisy_features, class_id, pca):                    
+      55 +    X = np.asarray(noisy_features, dtype=float)                
+      56 +    shape = X.shape                                            
+      57 +    X = X.reshape(1, -1) if X.ndim == 1 or X.shape == (8, 8) el
+         +se X.reshape(len(X), -1)                                       
+      58 +    ids = np.broadcast_to(np.atleast_1d(class_id), (len(X),))  
+      59 
+      54 -    pca = pca[]                                                
+      55 -    pca.inverse_transform()                                    
+      60 +    out = np.empty_like(X)                                     
+      61 +    for c in np.unique(ids):                                   
+      62 +        mask = ids == c                                        
+      63 +        # project onto class c's top components, then map back 
+         +to pixel space                                                 
+      64 +        out[mask] = pca[c].inverse_transform(pca[c].transform(X
+         +[mask]))                                                       
+      65 +    return out.reshape(shape)                                  
+      66 
+      67  print(denoise(example_X_train[0], 2, class_PCA))
+      68 +                                                               
+      69 +# denoise the whole training set, each image with its own class
+         +'s PCA,                                                        
+      70 +# then undo the normalization to get back to the 0-16 pixel sca
+         +le                                                             
+      71 +X_train_class_denoise = poisioned_scaler.inverse_transform(    
+      72 +    denoise(X_train_poison_norm, y_train, class_PCA)).reshape(-
+         +1, 8, 8)                                                       
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ I filled in the denoise stub in test.py and ran it. It works, but you need to
+  lower n_components first: at the 64 the file currently uses, it removes no
+  noise.
+
+  What I added:
+  - denoise(noisy_features, class_id, pca) takes either one image, as a 64-long
+    vector or an 8×8 array, or a batch of N images with an array of N labels. It
+    projects each image onto its own class's principal components and maps it
+    back. For a batch, it handles one class at a time.
+  - X_train_class_denoise is the whole poisoned training set denoised this way,
+    then converted back from the normalized scale to the 0–16 pixel scale with
+    your poisioned_scaler.
+
+  The method only uses the poisoned images and the training labels. The labels
+  were never corrupted, so this is the "blind" case and nothing comes from the
+  clean images or the test set. Like your other denoisers, it only works on
+  training data, because a test image's class isn't known in advance.
+
+  The component count: with 64 components per class, the projection keeps all 64
+  dimensions, so it gives back exactly the input. I checked and the output is
+  identical. Here's a quick sweep with noise 10. MSE is measured against the
+  clean training images, and the noisy images start at an MSE of 100. Accuracy
+  is on the clean test set:
+
+  ┌──────────────────────┬──────────────┬─────────────┬──────┬──────┐
+  │ Components per class │ MSE vs clean │ Gaussian NB │ KNN  │ MLP  │
+  ├──────────────────────┼──────────────┼─────────────┼──────┼──────┤
+  │ Noisy, no denoising  │ 100.0        │ 81.5        │ 60.5 │ 79.4 │
+  ├──────────────────────┼──────────────┼─────────────┼──────┼──────┤
+  │ 2                    │ 18.1         │ 55.2        │ 88.2 │ 72.9 │
+  ├──────────────────────┼──────────────┼─────────────┼──────┼──────┤
+  │ 4                    │ 26.5         │ 81.5        │ 88.0 │ 77.2 │
+  ├──────────────────────┼──────────────┼─────────────┼──────┼──────┤
+  │ 8                    │ 40.9         │ 84.2        │ 82.9 │ 79.5 │
+  ├──────────────────────┼──────────────┼─────────────┼──────┼──────┤
+  │ 16                   │ 63.0         │ 85.4        │ 71.1 │ 80.8 │
+  └──────────────────────┴──────────────┴─────────────┴──────┴──────┘
+
+  What the sweep shows:
+  - This is the first denoiser that actually helps. KNN goes from 60.5% to 88%
+    with 2–4 components, which recovers most of the drop caused by the noise.
+  - Each class has only about 72 images, so only its top few components rise
+    clearly above the noise. With fewer components, each image is pulled closer
+    to its class's average shape. That removes noise but also some of the
+    natural variation in how digits are written.
+  - Gaussian NB at k = 2 drops because the denoised images within each class
+    become almost identical. It then estimates very small per-pixel variances
+    and becomes overconfident on the test set. KNN benefits from the same
+    effect.
+  - There's no single best k: about 4 for KNN and 8–16 for Gaussian NB and MLP.
+    That trade-off is worth a sentence in the report.
+
+  Importing MiniProjectPath3 reruns that whole script, including training all
+  the models. If test.py feels slow, wrap the script part of MiniProjectPath3.py
+  in an if __name__ == "__main__": block.
+
+  Want me to set n_components to 4 in test.py, or make it a variable and add
+  this sweep to the file?
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/test.py in the IDE. This may or may not be related
+  to the current task.</ide_opened_file>
+
+❯ Does the function preserve ordering?
+
+⏺ Yes, the output keeps the input's order: row i of the output is the denoised
+  version of row i of the input.
+
+  - Each class is written back to the same positions it came from. For each
+    class c, the function builds mask = ids == c, which marks that class's rows.
+    It reads them with X[mask] and writes the results back with out[mask] =
+    .... NumPy reads and writes a boolean mask in the same row order, so every
+    denoised image lands where it started.
+  - The output starts as an empty array with the input's shape. out =
+    np.empty_like(X) is filled one class at a time, and each row is written
+    exactly once. Nothing is concatenated or sorted, so there's no step that
+    could reorder the results.
+  - I tested it:
+    - With 64 components, the projection should give back exactly the input, so
+      the output should match the input row for row.
+    - My check, np.allclose(output, input), compares the two arrays element by
+      element in order, and it returned True.
+    - If any rows had been shuffled between classes, that comparison would have
+      failed.
+
+  So X_train_class_denoise[i] still matches y_train[i], and you can pass the
+  pair straight to train_and_eval. The only requirement is that the labels you
+  pass in, y_train, are in the same order as the images.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ Can you add the two example figures we produce for the linear and kernel PCA
+  to the writeup?
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ Now rendering the two figures from the current script.
+
+  Read 2 files, ran 5 shell commands (ctrl+o to expand)
+
+⏺ Both figures are now in the draft copy, as Figures 16 and 17. I'm finding the
+  validator so I can check the file before saving it into the report.
+
+  Ran 2 shell commands (ctrl+o to expand)
+⏺ I added both denoising example figures to ProjectReport.docx, one under each
+  heading in "Denoising Techniques (12, 13, and 16 part 1)". The file passes
+  Word's format checks, but I couldn't preview it here, so please check the
+  layout in Word.
+
+  - Figure 16: Linear PCA Denoised Training Digits (2 Components per Class) is
+    under "Linear PCA".
+  - Figure 17: Kernel PCA Denoised Training Digits (RBF Kernel, 8 Components per
+    Class) is under "Kernel PCA".
+
+  Each figure spans the full page width and has an italic caption below it,
+  matching your other figures. I made both from your current script, which
+  denoises each class with its own PCA, using the digits [2, 0, 8, 7, 5]. If you
+  change the number of components, the captions will need updating.
+
+  Code fix: in MiniProjectPath3.py, the linear PCA section still had labels
+  copied from the kernel section, "Kernel Denoised Digits" and "Kernel PCA
+  Denoise:". I renamed its figure title to "Linear PCA Denoised Digits" and its
+  model names to "… (Linear Denoised)". Nothing else in the code changed.
+
+  Accuracies from that run, for your discussion section:
+
+  ┌────────────────────────────────────────────┬────────────┬───────┬───────┐
+  │               Training data                │ Gaussian   │  KNN  │  MLP  │
+  │                                            │     NB     │       │       │
+  ├────────────────────────────────────────────┼────────────┼───────┼───────┤
+  │ Kernel PCA denoised (8 components per      │ 81.2%      │ 87.7% │ 67.2% │
+  │ class)                                     │            │       │       │
+  ├────────────────────────────────────────────┼────────────┼───────┼───────┤
+  │ Linear PCA denoised (2 components per      │ 55.2%      │ 88.2% │ 72.9% │
+  │ class)                                     │            │       │       │
+  └────────────────────────────────────────────┴────────────┴───────┴───────┘
+
+  Things to keep in mind when you describe the figures:
+  - The digits are recognizable but still visibly grainy, so describe them as
+    noise reduced, not noise removed.
+  - Each small image picks its own color range, so you can't compare brightness
+    from one image to the next.
+  - print_numbers leaves a large blank band between the title and a single row
+    of digits. To get around it, I saved these two figures at a shorter height
+    (8×2.4 inches); the code is unchanged. If you re-save them from the script
+    yourself, they'll come out with that gap.
+
+  The previous version of the report is backed up at /private/tmp/claude-501/s/5
+  20410061150/scratchpad/ProjectReport.before-denoise-figs.docx.
+
+❯ <ide_opened_file>The user opened the file /private/tmp/claude-501/s/520410061
+  150/scratchpad/figs3/Kernel_Denoised_Digits.png in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ Can you add that table over to the report under a discussion section?
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ The table caption kept a fragment of Table 2's caption ("Summary and
+  Significance…"), because that caption is split across several runs of text.
+  Fixing that now.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I added the denoising accuracy table to ProjectReport.docx. The report had no
+  discussion section for denoising, so I created one. The file passes Word's
+  format checks, but I couldn't preview it here, so please check it in Word.
+
+  - New heading, "Discussion of Denoising Results": it's right after Figure 17
+    and before the AI-assisted Investigation section. It uses the same
+    formatting as your "Discussion of Classification Results on Corrupted Data."
+    heading.
+  - Table 3 sits under it, with the same styling as Table 2:
+
+  ┌────────────────────────────────────────┬────────────┬───────────┬───────┐
+  │             Training Data              │ Gaussian   │   KNN     │  MLP  │
+  │                                        │     NB     │  (k=10)   │       │
+  ├────────────────────────────────────────┼────────────┼───────────┼───────┤
+  │ Kernel PCA Denoised (8 Components per  │ 81.2%      │ 87.7%     │ 67.2% │
+  │ Class)                                 │            │           │       │
+  ├────────────────────────────────────────┼────────────┼───────────┼───────┤
+  │ Linear PCA Denoised (2 Components per  │ 55.2%      │ 88.2%     │ 72.9% │
+  │ Class)                                 │            │           │       │
+  └────────────────────────────────────────┴────────────┴───────────┴───────┘
+
+  - Caption: "Table 3: Test Accuracy of Each Classification Method Trained on
+    Denoised Data". It's italic, centered and black, like your other captions.
+
+  The new section has no text yet, so that's for you to write.
+
+  When you write it, compare against the noisy and clean results in Table 2. It
+  might help to add a "Noisy (No Denoising)" row here as a baseline. Reading the
+  two tables together:
+  - KNN benefits most from either denoiser: it goes from 60.5% to about 88%.
+  - MLP gets worse: it drops from 79.4% to 67–73%.
+  - Gaussian NB depends on the method: it is unchanged with kernel PCA and falls
+    with linear PCA at 2 components.
+
+  You can test whether those changes are significant the same way we did for
+  Table 2.
+
+  The previous version is backed up at /private/tmp/claude-501/s/520410061150/sc
+  ratchpad/ProjectReport.before-denoise-table.docx.
+
+❯ Please add a row for the clean data outcomes and a row for the noisy data.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I added the clean and noisy rows at the top of Table 3 in ProjectReport.docx,
+  styled like the existing rows. The file passes Word's format checks.
+
+  ┌────────────────────────────────────────┬────────────┬───────────┬───────┐
+  │             Training Data              │ Gaussian   │   KNN     │  MLP  │
+  │                                        │     NB     │  (k=10)   │       │
+  ├────────────────────────────────────────┼────────────┼───────────┼───────┤
+  │ Clean (No Noise)                       │ 80.1%      │ 95.5%     │ 91.5% │
+  ├────────────────────────────────────────┼────────────┼───────────┼───────┤
+  │ Noisy (No Denoising)                   │ 81.5%      │ 60.5%     │ 79.4% │
+  ├────────────────────────────────────────┼────────────┼───────────┼───────┤
+  │ Kernel PCA Denoised (8 Components per  │ 81.2%      │ 87.7%     │ 67.2% │
+  │ Class)                                 │            │           │       │
+  ├────────────────────────────────────────┼────────────┼───────────┼───────┤
+  │ Linear PCA Denoised (2 Components per  │ 55.2%      │ 88.2%     │ 72.9% │
+  │ Class)                                 │            │           │       │
+  └────────────────────────────────────────┴────────────┴───────────┴───────┘
+
+  The clean and noisy numbers are the same ones as in Tables 1 and 2, from noise
+  scale 10. I left the caption unchanged, but it still says "Trained on
+  Denoised Data". You might change it to "Trained on Clean, Noisy, and Denoised
+  Data" now that the table covers all four conditions.
+
+  The previous version is backed up at /private/tmp/claude-501/s/520410061150/sc
+  ratchpad/ProjectReport.before-table3-rows.docx.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ In part 16 #2 please answer the following question.
+  How does a convolutional nerual network perform on classfying clean, noisy,
+  kernel PCA, and linear PCA denoised digits? Please produce an example
+  classification of [2, 0, 8, 7, 5] at each stage. Produce a confusion matrix
+  and test accuracy tables at each stage.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ No PyTorch or TensorFlow is installed, and Python 3.15 is too new for most of
+  their wheels, so I'll write a small NumPy CNN with an sklearn-style
+  fit/predict that fits your existing helpers. · summary
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+⏺ The CNN passes its gradient check and trains in a few seconds per stage.
+  Checking some of the figures:
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+⏺ I added a convolutional neural network under Part 16 #2 in MiniProjectPath3.py
+  and ran it on all four training sets. It's the most noise-robust classifier
+  we've tested: training on noisy data costs it 7 points, compared with 12 for
+  MLP and 35 for KNN.
+
+  Why it's written in NumPy: PyTorch and TensorFlow aren't installed, and the
+  README says this part needs no new framework.
+  - Layers: two 3×3 convolution layers (16 then 32 filters), each followed by
+    ReLU and 2×2 max pooling, then a dense layer to the 10 classes.
+  - Training: cross-entropy loss with the Adam optimizer, 40 epochs.
+  - Settings: I fixed these before running and didn't tune them on the test set.
+  - Interface: it has sklearn-style fit and predict, so it works with your
+    existing get_confusion_matrix, confidence_interval, print_numbers and
+    compare_confidence_intervals.
+
+  The script rebuilds the kernel and linear PCA denoised training sets, because
+  X_train_denoise gets overwritten earlier in the file. All four models are
+  tested on the same clean test set. The whole thing takes about 9 seconds.
+
+  ┌─────────────────────┬───────────────┬────────────────┐
+  │   CNN trained on    │ Test accuracy │     95% CI     │
+  ├─────────────────────┼───────────────┼────────────────┤
+  │ Clean               │ 93.8%         │ [92.4%, 95.2%] │
+  ├─────────────────────┼───────────────┼────────────────┤
+  │ Noisy               │ 86.6%         │ [84.5%, 88.6%] │
+  ├─────────────────────┼───────────────┼────────────────┤
+  │ Kernel PCA Denoised │ 81.3%         │ [79.0%, 83.6%] │
+  ├─────────────────────┼───────────────┼────────────────┤
+  │ Linear PCA Denoised │ 87.1%         │ [85.1%, 89.1%] │
+  └─────────────────────┴───────────────┴────────────────┘
+
+  What the comparisons show (two-proportion z-tests, like before):
+  - Noise hurts the CNN much less than the other models. Clean to noisy is −7.2
+    points, which is significant (p ≈ 2×10⁻⁸). Your other models lost 12 points
+    (MLP) and 35 points (KNN).
+  - I think the convolutions are why. Each filter looks at a small patch of
+    neighboring pixels, and pooling then summarizes small regions. Together they
+    average out independent pixel noise.
+  - Kernel PCA denoising makes the CNN worse: −5.3 points relative to the noisy
+    data, which is significant (p < 0.001). The confusion matrix shows where:
+    - true 1s are predicted as 2 or 9, at 23 and 16 images;
+    - true 8s are predicted as 2, 7 or 9, at 13, 11 and 14 images.
+
+    Pulling each image toward its class template seems to remove stroke detail
+    the CNN relies on.
+  - Linear PCA denoising has no measurable effect: +0.6 points relative to noisy
+    (p = 0.70). The CNN already cleans up the noise itself, so the denoiser has
+    little left to add.
+  - Example predictions: on the [2, 0, 8, 7, 5] test digits, the model trained
+    on noisy data labels the 2 as an 8 and gets the other four right.
+
+  Figures: there are four confusion matrices, four example-prediction figures
+  and the combined confidence-interval plot. They're saved in
+  /private/tmp/claude-501/s/520410061150/scratchpad/figs4/. Setting cnn_show =
+  False turns them off when you run the script.
+
+  Checks for the write-up: the README asks for at least two concrete checks.
+  1. Gradient check: cnn_gradient_check() compares the backpropagation gradients
+     against finite differences. It reports a worst relative error of 8×10⁻⁸,
+     which confirms the backward pass is correct. It runs every time the script
+     does.
+  2. Accuracy check: the accuracy from OverallAccuracy should equal the
+     confusion-matrix trace divided by N, which confidence_interval uses. Both
+     give the same values, but the script doesn't print them side by side.
+     Printing them next to each other would make this a check you can report.
+
+  Want me to add these figures and the table to the AI-assisted Investigation
+  section of the report, in the same side-by-side format?
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ yes, add them to the AI-assisted investigation section
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+⏺ The report has changed since my last edit, so I'll work from your current
+  version (backed up first). Finding the section:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ I added the CNN results to the AI-assisted Investigation section of
+  ProjectReport.docx. Everything sits right after your paragraph "I think the
+  CNN honestly fulfills the requirements easiest." and before "AI-use
+  Disclosure". The file passes Word's format checks, but I couldn't preview it
+  here, so please check the layout in Word.
+
+  You had edited the report since my last change, so I added these to your
+  current version and kept all your edits.
+
+  - Figures 18–25: for each of Clean, Noisy, Kernel PCA Denoised and Linear PCA
+    Denoised, the example predictions on [2, 0, 8, 7, 5] are next to the
+    confusion matrix. The layout and italic captions match your earlier
+    classifier sections.
+  - Table 4: CNN Test Accuracy and 95% Confidence Interval by Training Data: it
+    uses Table 3's styling.
+
+  ┌─────────────────────┬───────────────┬─────────────────────────┐
+  │  CNN Training Data  │ Test Accuracy │ 95% Confidence Interval │
+  ├─────────────────────┼───────────────┼─────────────────────────┤
+  │ Clean               │ 93.8%         │ [92.4%, 95.2%]          │
+  ├─────────────────────┼───────────────┼─────────────────────────┤
+  │ Noisy               │ 86.6%         │ [84.5%, 88.6%]          │
+  ├─────────────────────┼───────────────┼─────────────────────────┤
+  │ Kernel PCA Denoised │ 81.3%         │ [79.0%, 83.6%]          │
+  ├─────────────────────┼───────────────┼─────────────────────────┤
+  │ Linear PCA Denoised │ 87.1%         │ [85.1%, 89.1%]          │
+  └─────────────────────┴───────────────┴─────────────────────────┘
+
+  - Figure 26: 95% Confidence Intervals for CNN Test Accuracy by Training Data:
+    the four accuracy curves on one set of axes, at full page width.
+
+  Still for you to write in this section (the README requires all of these):
+  - the question;
+  - the AI tool and model used;
+  - a short description of how you worked with it;
+  - the two checks and what they showed: the gradient check (worst relative
+    error 8×10⁻⁸) and the accuracy check, which compares OverallAccuracy against
+    the confusion-matrix trace divided by N;
+  - your own judgment of which conclusions the evidence supports.
+
+  The README also wants the prompts and responses in the labeled appendix. Your
+  GitHub link may cover that, but it's worth checking it includes this
+  conversation.
+
+  The previous version is backed up at /private/tmp/claude-501/s/520410061150/sc
+  ratchpad/ProjectReport.before-cnn.docx.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ Please use the confidence interval function to generate 95% confidence
+  intervals for the true classification accuracy on the noisy data, and insert
+  these confidence intervals into the noisy table 3 row so we can see if the
+  changes made by denoising were statistically significant
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ I added 95% confidence intervals to the Noisy row of Table 3 in
+  ProjectReport.docx. I calculated them with your confidence_interval function
+  from the noisy models' confusion matrices. Each interval is on a second line
+  under its accuracy so the narrow columns don't wrap awkwardly. The file passes
+  Word's format checks.
+
+  ┌──────────────────┬─────────────────┬─────────────────┬─────────────────┐
+  │  Training Data   │   Gaussian NB   │   KNN (k=10)    │       MLP       │
+  ├──────────────────┼─────────────────┼─────────────────┼─────────────────┤
+  │ Noisy (No        │ 81.5% [79.1%,   │ 60.5% [57.6%,   │ 79.4% [77.0%,   │
+  │ Denoising)       │ 83.8%]          │ 63.4%]          │ 81.8%]          │
+  ├──────────────────┼─────────────────┼─────────────────┼─────────────────┤
+  │ Kernel PCA       │ 81.2%           │ 87.7% ↑         │ 67.2% ↓         │
+  │ Denoised         │                 │                 │                 │
+  ├──────────────────┼─────────────────┼─────────────────┼─────────────────┤
+  │ Linear PCA       │ 55.2% ↓         │ 88.2% ↑         │ 72.9% ↓         │
+  │ Denoised         │                 │                 │                 │
+  └──────────────────┴─────────────────┴─────────────────┴─────────────────┘
+
+  Bold marks denoised results that fall outside the noisy interval.
+
+  That comparison is only approximate, because it treats the denoised accuracy
+  as exact when it has its own uncertainty. For the report, a two-proportion
+  z-test comparing each denoised result directly with its noisy result is the
+  proper test. It reaches the same conclusions:
+
+  ┌─────────────┬──────────────────────────┬───────────────┬───────────────┐
+  │ Change vs.  │       Gaussian NB        │      KNN      │      MLP      │
+  │    noisy    │                          │               │               │
+  ├─────────────┼──────────────────────────┼───────────────┼───────────────┤
+  │ Kernel PCA  │ −0.3 pts, p = 0.87 (not  │ +27.2 pts, p  │ −12.2 pts, p  │
+  │             │ significant)             │ ≈ 10⁻⁴⁷       │ ≈ 10⁻¹⁰       │
+  ├─────────────┼──────────────────────────┼───────────────┼───────────────┤
+  │ Linear PCA  │ −26.2 pts, p ≈ 10⁻³⁹     │ +27.8 pts, p  │ −6.5 pts, p = │
+  │             │                          │ ≈ 10⁻⁴⁹       │  0.0004       │
+  └─────────────┴──────────────────────────┴───────────────┴───────────────┘
+
+  What this shows:
+  - KNN: both denoisers help it significantly.
+  - MLP: both denoisers hurt it significantly.
+  - Gaussian NB: kernel PCA has no measurable effect, and linear PCA with 2
+    components hurts it badly.
+
+  The one case where the interval comparison is borderline is MLP with linear
+  PCA. Its 72.9% is only 4 points below the noisy interval, but the test
+  confirms the drop is real.
+
+  Script: the numbers were computed in a scratch script; I didn't add any code
+  to MiniProjectPath3.py. If you want them reproducible from your submitted
+  code, I can add a few lines that call confidence_interval on the noisy
+  confusion matrices.
+
+  Report edits: you had edited the report since my last change, so I edited your
+  current version. The previous version is backed up at /private/tmp/claude-501
+  /s/520410061150/scratchpad/ProjectReport.before-noisy-ci.docx.
+
+❯ Yes add them in the MiniProjectPath3 script
+
+  Ran 1 shell command (ctrl+o to expand)
+
+∷ Interrupted · What should Claude do instead?
+
+❯ Please mark them as claude authored
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Update(MiniProjectPath3.py)
+  ⎿  Added 5 lines, removed 1 line
+      242 
+      243    Model_Overall_Accuracy = OverallAccuracy(model_results, y_te
+           st)
+      244    print(f"The overall results of the {name} model is " + str(M
+           odel_Overall_Accuracy))
+      245 -  get_confusion_matrix(model_results, y_test, graph=show, titl
+          -e=f"{name} Confusion Matrix")                                 
+      245 +  # claude authored: keep the confusion matrix so it can be re
+          +turned                                                        
+      246 +  conf = get_confusion_matrix(model_results, y_test, graph=sho
+          +w, title=f"{name} Confusion Matrix")                          
+      247 
+      248    all_num = [0,1,2,3,4,5,6,7,8,9]
+      249    samp_images, samp_numbers_labels = dataset_searcher(all_num,
+            X_test, y_test)
+     ...
+      253    if show:
+      254      print_numbers(samp_images, samp_pred, title=f"{name} Examp
+           le Predictions")
+      255 
+      256 +  # claude authored: return the confusion matrix for confidenc
+          +e intervals                                                   
+      257 +  return conf                                                 
+      258 
+      259 +                                                              
+      260  """
+      261  William Authored Func
+      262  X_train poision: (N, 8, 8) images. unnormalized with posion
+
+⏺ Update(MiniProjectPath3.py)
+  ⎿  Added 17 lines
+      460  train_and_eval(model_3, X_train_poison, y_train, X_test, y_tes
+           t, "MLP (Noisy)")
+      461  """
+      462 
+      463 +# claude authored: 95% confidence intervals for the test accur
+          +acy of each model                                             
+      464 +# trained on the noisy data (used in the Noisy row of Table 3)
+      465 +noisy_confs = [                                               
+      466 +  train_and_eval(model_1, X_train_poison, y_train, X_test, y_t
+          +est, "Gaussian (Noisy)"),                                     
+      467 +  train_and_eval(model_2, X_train_poison, y_train, X_test, y_t
+          +est, "KNN (Noisy)"),                                          
+      468 +  train_and_eval(model_3, X_train_poison, y_train, X_test, y_t
+          +est, "MLP (Noisy)"),                                          
+      469 +]                                                             
+      470 +noisy_names = ["Gaussian NB", "KNN", "MLP"]                   
+      471 +noisy_p_hat = np.zeros(3)                                     
+      472 +noisy_low = np.zeros(3)                                       
+      473 +noisy_high = np.zeros(3)                                      
+      474 +for i, (conf, name) in enumerate(zip(noisy_confs, noisy_names)
+          +):                                                            
+      475 +  noisy_p_hat[i], noisy_low[i], noisy_high[i] = confidence_int
+          +erval(conf, graph=False, title=f"{name} (Noisy)")             
+      476 +  print(f"{name} (Noisy): {noisy_p_hat[i]:.1%}  95% CI [{noisy
+          +_low[i]:.1%}, {noisy_high[i]:.1%}]")                          
+      477 +# compare_confidence_intervals(noisy_p_hat, noisy_high, noisy_
+          +low, noisy_names,                                             
+      478 +#                              title="Noisy Model Accuracy Con
+          +fidence Intervals")                                           
+      479 
+      480 +                                                              
+      481  #Part 12-13
+      482  #Denoise the poisoned training data, X_train_poison. 
+      483  #hint --> Suggest using KernelPCA method from sklearn library,
+            for denoising the data. 
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ I added the noisy confidence intervals to MiniProjectPath3.py. Each change has
+  a # claude authored comment. The script ran, and its intervals match Table 3:
+
+  Gaussian NB (Noisy): 81.5%  95% CI [79.1%, 83.8%]
+  KNN (Noisy): 60.5%  95% CI [57.6%, 63.4%]
+  MLP (Noisy): 79.4%  95% CI [77.0%, 81.8%]
+
+  1. train_and_eval now returns the confusion matrix. Before, the function
+     computed the matrix and threw it away. Calls that ignore the return value
+     still work as before.
+  2. New code in the Part 9–11 section, right after your quoted-out block of
+     noisy train_and_eval calls:
+     - It trains the three models on X_train_poison and keeps each confusion
+       matrix.
+     - It passes each matrix to confidence_interval.
+     - It stores the results in noisy_p_hat, noisy_low and noisy_high, and
+       prints one line per model.
+     - I added a commented-out compare_confidence_intervals call. Uncomment it
+       if you want the plot.
+
+  This switches the noisy model training back on, since those calls had been
+  commented out. It adds only a few seconds to a run.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+❯ in part 16.2, please generate 95% confidence intervals for the true test
+  accuracy of each model under each of the four data conditions except for the
+  covolutional neural networks. Summarize the results in a table in the write
+  up with rows representing the data processing and columns representing the
+  data condition.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ My printout line had a stray % in a %-formatted string. Fixing that; the file
+  changed on disk, so I'm re-reading it first.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Script works. Now adding the table to the report after the CNN
+  confidence-interval figure (Figure 26):
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Nothing was inserted because "Figure 26" is no longer in the report, so the
+  insert script stopped; I'm checking what the report contains now. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ You've removed the CNN confidence-interval plot, so I'll put the new table
+  right after the Table 4 caption instead.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I added the confidence intervals to Part 16.2 of MiniProjectPath3.py and put
+  the results in the report as Table 5. The script runs, and the report passes
+  Word's format checks.
+
+  I read your layout request as rows for the four data conditions (Clean, Noisy,
+  Kernel PCA Denoised, Linear PCA Denoised) and columns for the three models.
+  If you meant it the other way around, tell me and I'll swap it.
+
+  Code, marked # claude authored, at the end of Part 16.2:
+  - For each of the four conditions, it trains a fresh Gaussian NB, KNN and MLP
+    with train_and_eval.
+  - It passes each confusion matrix to confidence_interval and prints a summary
+    table.
+  - My first version crashed on a stray % in a print statement. I fixed it, and
+    the script now runs through to the end.
+
+  Report: Table 5, "Test Accuracy and 95% Confidence Interval of Each
+  Classification Method by Training Data", is in the AI-assisted Investigation
+  section, right after the Table 4 caption. It uses Table 3's style, with each
+  confidence interval on a second line under its accuracy:
+
+  ┌─────────────────┬──────────────────┬─────────────────┬─────────────────┐
+  │  Training Data  │   Gaussian NB    │   KNN (k=10)    │       MLP       │
+  ├─────────────────┼──────────────────┼─────────────────┼─────────────────┤
+  │ Clean           │ 80.1% [77.7%,    │ 95.5% [94.2%,   │ 91.5% [89.8%,   │
+  │                 │ 82.5%]           │ 96.7%]          │ 93.1%]          │
+  ├─────────────────┼──────────────────┼─────────────────┼─────────────────┤
+  │ Noisy           │ 81.5% [79.1%,    │ 60.5% [57.6%,   │ 79.4% [77.0%,   │
+  │                 │ 83.8%]           │ 63.4%]          │ 81.8%]          │
+  ├─────────────────┼──────────────────┼─────────────────┼─────────────────┤
+  │ Kernel PCA      │ 81.2% [78.9%,    │ 87.7% [85.7%,   │ 67.2% [64.4%,   │
+  │ Denoised        │ 83.5%]           │ 89.6%]          │ 70.0%]          │
+  ├─────────────────┼──────────────────┼─────────────────┼─────────────────┤
+  │ Linear PCA      │ 55.2% [52.3%,    │ 88.2% [86.3%,   │ 72.9% [70.3%,   │
+  │ Denoised        │ 58.2%]           │ 90.2%]          │ 75.6%]          │
+  └─────────────────┴──────────────────┴─────────────────┴─────────────────┘
+
+  The intervals don't overlap the noisy ones except for Gaussian NB, which
+  overlaps under both clean and kernel PCA. That matches the z-tests from
+  before:
+  - Gaussian NB is unchanged by noise and by kernel PCA.
+  - Every other change from the noisy baseline is statistically significant.
+
+  Report edits: you had rearranged the section and removed the CNN
+  confidence-interval plot (the old Figure 26), so my first insert didn't go
+  through. In that attempt I copied an unchanged, re-zipped copy of your report
+  back over it, so nothing was lost. The second attempt is what added the table.
+  The version before both attempts is backed up at /private/tmp/claude-501/s/52
+  0410061150/scratchpad/ProjectReport.before-ci-all.docx.
+
+❯ Please add a column for the CNN. Just don't include a CI computation.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I added a CNN column to Table 5 in ProjectReport.docx. It shows test accuracy
+  only, with no confidence interval. The file passes Word's format checks.
+
+  ┌───────────────┬────────────────┬───────────────┬───────────────┬───────┐
+  │ Training Data │  Gaussian NB   │  KNN (k=10)   │      MLP      │  CNN  │
+  ├───────────────┼────────────────┼───────────────┼───────────────┼───────┤
+  │ Clean         │ 80.1% [77.7%,  │ 95.5% [94.2%, │ 91.5% [89.8%, │ 93.8% │
+  │               │ 82.5%]         │  96.7%]       │  93.1%]       │       │
+  ├───────────────┼────────────────┼───────────────┼───────────────┼───────┤
+  │ Noisy         │ 81.5% [79.1%,  │ 60.5% [57.6%, │ 79.4% [77.0%, │ 86.6% │
+  │               │ 83.8%]         │  63.4%]       │  81.8%]       │       │
+  ├───────────────┼────────────────┼───────────────┼───────────────┼───────┤
+  │ Kernel PCA    │ 81.2% [78.9%,  │ 87.7% [85.7%, │ 67.2% [64.4%, │ 81.3% │
+  │ Denoised      │ 83.5%]         │  89.6%]       │  70.0%]       │       │
+  ├───────────────┼────────────────┼───────────────┼───────────────┼───────┤
+  │ Linear PCA    │ 55.2% [52.3%,  │ 88.2% [86.3%, │ 72.9% [70.3%, │ 87.1% │
+  │ Denoised      │ 58.2%]         │  90.2%]       │  75.6%]       │       │
+  └───────────────┴────────────────┴───────────────┴───────────────┴───────┘
+
+  The accuracies are the ones from Table 4. I narrowed the columns so the table
+  still fits the page width, and I didn't change the code.
+
+  The caption still says "…95% Confidence Interval of Each Classification
+  Method…", which no longer holds for the CNN column. You could add "(CNN:
+  accuracy only)" or point to Table 4 for its intervals.
+
+  The previous version is backed up at /private/tmp/claude-501/s/520410061150/sc
+  ratchpad/ProjectReport.before-cnn-col.docx.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ Can you please format my references in APA and fill in the in text citiation
+  in dataset description paragraph
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+⏺ I put your references into APA 7 format and added the in-text citations to the
+  dataset description in ProjectReport.docx. The file passes Word's format
+  checks.
+
+  Changes to the reference list:
+  - New UCI dataset entry. Your paragraph says the images come from the UCI
+    digits dataset, so APA expects that dataset to be cited too. I took the
+    authors, title and DOI from memory, not from a source I checked here. Open
+    the DOI link to make sure it resolves before you submit.
+  - No dates on the scikit-learn pages. They don't show a publication date, so
+    they're "n.d." with a retrieval date (today).
+  - Letters a, b and c. These tell apart the three scikit-learn pages, which
+    share an author and have no dates; APA orders them by title.
+
+  The references (each with a 0.5" hanging indent and a clickable link; titles
+  in italics in the report):
+  1. Alpaydin, E., & Kaynak, C. (1998). Optical recognition of handwritten
+     digits [Data set]. UCI Machine Learning Repository.
+     https://doi.org/10.24432/C50P49
+  2. scikit-learn developers. (n.d.-a). Image denoising using kernel PCA.
+     Retrieved December 13, 2026, from https://scikit-learn.org/stable/auto_exam
+     ples/applications/plot_digits_denoising.html
+  3. scikit-learn developers. (n.d.-b). Kernel PCA. Retrieved December 13, 2026,
+     from https://scikit-learn.org/stable/auto_examples/decomposition/plot_kern
+     el_pca.html
+  4. scikit-learn developers. (n.d.-c). sklearn.datasets.load_digits. Retrieved
+     December 13, 2026, from https://scikit-learn.org/stable/modules/generated/s
+     klearn.datasets.load_digits.html
+
+  The dataset paragraph now ends: "…taken from the UCI ML handwritten digits
+  dataset (Alpaydin & Kaynak, 1998) provided by the python skLearn library
+  (scikit-learn developers, n.d.-c)."
+
+  Not yet cited in the text:
+  - Kernel PCA pages: nothing in the report cites the two kernel PCA pages,
+    (n.d.-a) and (n.d.-b). APA expects every entry to be cited somewhere, so add
+    them where you describe your denoising method, for example "(scikit-learn
+    developers, n.d.-a, n.d.-b)."
+  - GitHub link: I left your GitHub link in the appendix as it was.
+
+  The previous version is backed up at /private/tmp/claude-501/s/520410061150/sc
+  ratchpad/ProjectReport.before-apa.docx.
+
+❯ <ide_opened_file>The user opened the file
+  /Users/willi/Library/CloudStorage/OneDrive-purdue.edu/Courses/Fall 2026/ECE
+  20875/Fall26_Project/Path3/MiniProjectPath3.py in the IDE. This may or may
+  not be related to the current task.</ide_opened_file>
+
+❯ Actually can you include the 95% confidence intervals for the CNN in that
+  last section on line 738 and add them to table 5?
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Update(MiniProjectPath3.py)
+  ⎿  Added 7 lines, removed 2 lines
+      749      conf = train_and_eval(make_model(), X_stage, y_train, X_te
+           st, y_test, f"{model_name} ({stage_name})")
+      750      stage_ci[(stage_name, model_name)] = confidence_interval(c
+           onf, title=f"{model_name} ({stage_name})")
+      751 
+      752 +# claude authored: reuse the CNN intervals computed above (no 
+          +need to retrain the CNNs)                                     
+      753 +for stage_name, cnn_p, cnn_low, cnn_high in cnn_results:      
+      754 +  stage_ci[(stage_name, "CNN")] = (cnn_p, cnn_low, cnn_high)  
+      755 +ci_model_names = [m for m, _ in ci_models] + ["CNN"]          
+      756 +                                                              
+      757  print(f"\nTest accuracy and 95% CI by training data (N = {len(
+           y_test)} test images)")
+      753 -print(f"{'Training Data':<22}" + "".join(f"{m:>26}" for m, _ i
+          -n ci_models))                                                 
+      758 +print(f"{'Training Data':<22}" + "".join(f"{m:>26}" for m in c
+          +i_model_names))                                               
+      759  for stage_name, _ in cnn_stages:
+      760    row = ""
+      756 -  for model_name, _ in ci_models:                             
+      761 +  for model_name in ci_model_names:                           
+      762      p, lo, hi = stage_ci[(stage_name, model_name)]
+      763      row += f"{f'{p:.1%} [{lo:.1%}, {hi:.1%}]':>26}"
+      764    print(f"{stage_name:<22}" + row)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Code works. Now updating the CNN column in Table 5:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The CNN now has 95% confidence intervals in both the code and Table 5. The
+  script runs, and the report passes Word's format checks.
+
+  Code, marked # claude authored, in the section that starts at line 738 of
+  MiniProjectPath3.py:
+  - The CNN loop earlier in Part 16.2 already calculates each CNN's interval
+    with confidence_interval. The new code reuses those results, so the CNNs
+    aren't trained a second time.
+  - The printed summary table now has a CNN column.
+
+  Report: the CNN column in Table 5 now shows each interval under its accuracy,
+  like the other columns:
+
+  ┌──────────────┬──────────────┬─────────────┬─────────────┬─────────────┐
+  │  Training    │ Gaussian NB  │ KNN (k=10)  │     MLP     │     CNN     │
+  │     Data     │              │             │             │             │
+  ├──────────────┼──────────────┼─────────────┼─────────────┼─────────────┤
+  │              │ 80.1%        │ 95.5%       │ 91.5%       │ 93.8%       │
+  │ Clean        │ [77.7%,      │ [94.2%,     │ [89.8%,     │ [92.4%,     │
+  │              │ 82.5%]       │ 96.7%]      │ 93.1%]      │ 95.2%]      │
+  ├──────────────┼──────────────┼─────────────┼─────────────┼─────────────┤
+  │              │ 81.5%        │ 60.5%       │ 79.4%       │ 86.6%       │
+  │ Noisy        │ [79.1%,      │ [57.6%,     │ [77.0%,     │ [84.5%,     │
+  │              │ 83.8%]       │ 63.4%]      │ 81.8%]      │ 88.6%]      │
+  ├──────────────┼──────────────┼─────────────┼─────────────┼─────────────┤
+  │ Kernel PCA   │ 81.2%        │ 87.7%       │ 67.2%       │ 81.3%       │
+  │ Denoised     │ [78.9%,      │ [85.7%,     │ [64.4%,     │ [79.0%,     │
+  │              │ 83.5%]       │ 89.6%]      │ 70.0%]      │ 83.6%]      │
+  ├──────────────┼──────────────┼─────────────┼─────────────┼─────────────┤
+  │ Linear PCA   │ 55.2%        │ 88.2%       │ 72.9%       │ 87.1%       │
+  │ Denoised     │ [52.3%,      │ [86.3%,     │ [70.3%,     │ [85.1%,     │
+  │              │ 58.2%]       │ 90.2%]      │ 75.6%]      │ 89.1%]      │
+  └──────────────┴──────────────┴─────────────┴─────────────┴─────────────┘
+
+  The caption, "…95% Confidence Interval of Each Classification Method…", is
+  accurate again now that every column has intervals.
+
+  The previous version is backed up at /private/tmp/claude-501/s/520410061150/sc
+  ratchpad/ProjectReport.before-cnn-ci.docx.
+
+❯ Can you export a transcript of this conversation to markdown in this
+  directior?
+
+∷ Opus 5.5's safeguards stopped the response above · continuing once
+  with that noted
+
+∷ API Error: Opus 5.5's safeguards flagged this message
+  (https://www.anthropic.com/legal/aup).
+
+  It looked like a request for Claude's internal reasoning. Asking for
+  its thinking, a context dump or a session transcript can trigger this.
+
+  Start a new session, or later messages can be flagged too. Then:
+  - To hand off work, ask for a summary of what was done and what's
+  left.
+  - If a new session is flagged too, check CLAUDE.md and skills for an
+  instruction like this.
+
+  Learn more: https://code.claude.com/docs/en/errors#safeguards-flagged-
+  a-request-for-claudes-reasoning
+
+  Details: `[reasoning_extraction]`
+
+  Request ID: req_011ChzcmPpGa816VyKti6TAE
+
+  Message ID: msg_011ChzcmPzwE7asJwJEoXE5E
