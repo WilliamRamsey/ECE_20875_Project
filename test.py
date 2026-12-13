@@ -22,24 +22,65 @@ X_train_poison = X_train + poison
 # learn normalization on the noised data and fit both on it.
 # actually normalized seperately. This does make the actual marked lower
 
-unposioned_scaler = StandardScaler()
-poisioned_scaler = StandardScaler()
-X_train_poison_norm = poisioned_scaler.fit_transform(X_train_poison.reshape(len(X_train_poison), -1))
-X_train_unposioned = unposioned_scaler.fit_transform(X_train.reshape(len(X_train), -1))
-# [N, 64] normalized
 
+"""
+William Authored Func
+X_train poision: (N, 8, 8) images. unnormalized with posion
+y_train: (N,) labels
+returns: (N,) list of sklearn pca object
+"""
+def learn_kernel_pca_basis(X_train_poison, y_train):
+    poisioned_scaler = StandardScaler()
+    X_train_poison_norm = poisioned_scaler.fit_transform(X_train_poison.reshape(len(X_train_poison), -1))
+    # [N, 64] normalized
 
-# learn a linear pca on each class and denoise with the classes pca.
-class_PCA = []
-for i in range(10):
-    i_features = X_train_poison_norm[y_train==i]
-    pca = PCA(n_components=2, random_state=42)
-    pca.fit(i_features)
-    class_PCA.append(pca)
+    # unposioned_scaler = StandardScaler()
+    # X_train_unposioned = unposioned_scaler.fit_transform(X_train.reshape(len(X_train), -1))
+
+    # learn a linear pca on each class and denoise with the classes pca.
+    class_PCA = []
+    for i in range(10):
+        i_features = X_train_poison_norm[y_train==i]
+        pca = KernelPCA(
+            n_components=8,
+            kernel="rbf",
+            gamma=1e-3,
+            fit_inverse_transform=True,
+            alpha=5e-3,
+            random_state=42,
+        )
+        pca.fit(i_features)
+        class_PCA.append(pca)
+
+    return class_PCA, poisioned_scaler, X_train_poison_norm
+
+"""
+William Authored Func
+X_train poision: (N, 8, 8) images. unnormalized with posion
+y_train: (N,) labels
+returns: (N,) list of sklearn pca object
+"""
+def learn_linear_pca_basis(X_train_poison, y_train):
+    poisioned_scaler = StandardScaler()
+    X_train_poison_norm = poisioned_scaler.fit_transform(X_train_poison.reshape(len(X_train_poison), -1))
+    # [N, 64] normalized
+
+    # unposioned_scaler = StandardScaler()
+    # X_train_unposioned = unposioned_scaler.fit_transform(X_train.reshape(len(X_train), -1))
+
+    # learn a linear pca on each class and denoise with the classes pca.
+    class_PCA = []
+    for i in range(10):
+        i_features = X_train_poison_norm[y_train==i]
+        pca = PCA(n_components=2, random_state=42)
+        pca.fit(i_features)
+        class_PCA.append(pca)
+
+    return class_PCA, poisioned_scaler, X_train_poison_norm
 
 
 # test denoising
-example_X_train, example_y_train = dataset_searcher([2, 0, 8, 7, 5], X_train_poison_norm.reshape(-1, 8, 8), y_train)
+# example_X_train, example_y_train = dataset_searcher([2, 0, 8, 7, 5], X_train_poison_norm.reshape(-1, 8, 8), y_train)
 # print(example_X_train.shape)
 # print_numbers(example_X_train, example_y_train)
 
@@ -65,9 +106,20 @@ def denoise(noisy_features, class_id, pca):
     return out.reshape(shape)
 
 
+# try linear PCA
+class_PCA, poisioned_scaler, X_train_poison_norm = learn_linear_pca_basis(X_train_poison, y_train)
+
 # denoise the whole training set, each image with its own class's PCA,
 # then undo the normalization to get back to the 0-16 pixel scale
 X_train_class_denoise = poisioned_scaler.inverse_transform(
     denoise(X_train_poison_norm, y_train, class_PCA)).reshape(-1, 8, 8)
+print_numbers(X_train_class_denoise[0:10], y_train[0:10], title = "Linear")
 
-print_numbers(X_train_class_denoise[0:10], y_train[0:10])
+# try kernel PCA
+class_PCA, poisioned_scaler, X_train_poison_norm = learn_kernel_pca_basis(X_train_poison, y_train)
+
+# denoise the whole training set, each image with its own class's PCA,
+# then undo the normalization to get back to the 0-16 pixel scale
+X_train_class_denoise = poisioned_scaler.inverse_transform(
+    denoise(X_train_poison_norm, y_train, class_PCA)).reshape(-1, 8, 8)
+print_numbers(X_train_class_denoise[0:10], y_train[0:10], title="Kernel")
