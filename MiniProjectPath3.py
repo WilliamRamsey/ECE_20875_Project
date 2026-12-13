@@ -23,7 +23,7 @@ print(images.shape)
 
 #Get our training data
 X_train, X_test, y_train, y_test = train_test_split(images, labels, test_size=0.6, shuffle=False)
-
+print(X_test.shape)
 
 # investigating training data
 def investigate_data():
@@ -230,6 +230,8 @@ def compare_confidence_intervals(p_hats, highs, lows, names = None, confidence =
   ax.set_title(f"{title} ({confidence:.0%} CI shaded)")
   ax.legend()
   plt.show()
+
+
 
 
 def train_and_eval(model, X_train, y_train, X_test, y_test, name, show=False):
@@ -732,3 +734,34 @@ if cnn_show:
   compare_confidence_intervals([r[1] for r in cnn_results], [r[3] for r in cnn_results],
                                [r[2] for r in cnn_results], [r[0] for r in cnn_results],
                                title="CNN Accuracy Confidence Intervals")
+
+# claude authored: 95% confidence intervals for the test accuracy of the Gaussian NB, KNN,
+# and MLP models under all four training data conditions (same stages as the CNN above).
+# Fresh models each time so nothing carries over between conditions.
+ci_models = [
+  ("Gaussian NB", lambda: GaussianNB()),
+  ("KNN", lambda: KNeighborsClassifier(n_neighbors=10)),
+  ("MLP", lambda: MLPClassifier(random_state=0)),
+]
+stage_ci = {}  # (stage, model) -> (p_hat, lower, upper)
+for stage_name, X_stage in cnn_stages:
+  for model_name, make_model in ci_models:
+    conf = train_and_eval(make_model(), X_stage, y_train, X_test, y_test, f"{model_name} ({stage_name})")
+    stage_ci[(stage_name, model_name)] = confidence_interval(conf, title=f"{model_name} ({stage_name})")
+
+# claude authored: reuse the CNN intervals computed above (no need to retrain the CNNs)
+for stage_name, cnn_p, cnn_low, cnn_high in cnn_results:
+  stage_ci[(stage_name, "CNN")] = (cnn_p, cnn_low, cnn_high)
+ci_model_names = [m for m, _ in ci_models] + ["CNN"]
+
+print(f"\nTest accuracy and 95% CI by training data (N = {len(y_test)} test images)")
+print(f"{'Training Data':<22}" + "".join(f"{m:>26}" for m in ci_model_names))
+for stage_name, _ in cnn_stages:
+  row = ""
+  for model_name in ci_model_names:
+    p, lo, hi = stage_ci[(stage_name, model_name)]
+    row += f"{f'{p:.1%} [{lo:.1%}, {hi:.1%}]':>26}"
+  print(f"{stage_name:<22}" + row)
+
+
+
